@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PlaceMap - pick and place helper</title>
+<meta name="claude:search" content="A hand-assembly helper for circuit boards. Open an Altium or KiCad project folder, or one .PcbDoc or .kicad_pcb file, pick a component from the list, and every place it goes lights up on the board. Step through each location with a crosshair and close-up, and tick parts off as placed. Dark green board on a full-height map with a parts list beside it. Also called interactive BOM, iBOM, placement viewer, manual pick and place.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1410);--ink:light-dark(#0e1a14,#eaf3ee);--soft:light-dark(#51635a,#9db3a7);--line:light-dark(#d5ded9,#25352d);--sel:light-dark(#fff3a8,#3b3a12);--field:light-dark(#f1f5f3,#15211b);--deep:#08160f;--hot:#ffe600;--same:#ff4fa8;--go:light-dark(#0b6b43,#3ecf8e);--goink:light-dark(#ffffff,#04150c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,"Segoe UI",sans-serif;overflow:hidden}
+h1,h2,.ref{font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif;margin:0;line-height:1.05}
+button,.file,input,select{font:inherit;color:inherit}
+button,.file{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:500}
+button:hover,.file:hover{background:var(--field)}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible,.file:focus-within{outline:3px solid #ff4fa8;outline-offset:2px}
+.go{background:var(--go)!important;color:var(--goink);border-color:var(--go)}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 390px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}
+header h1{font-size:24px;margin-right:4px}
+#board{color:var(--soft);flex:1 1 120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map{position:relative;background:var(--deep);overflow:hidden}
+.map>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.tools{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;right:10px;pointer-events:none}
+.tools>*{pointer-events:auto}
+.tools button{background:#13281d;color:#eaf3ee;border-color:#335343}
+.tools button:hover{background:#1e3b2c}
+.tools button[aria-pressed=true]{background:#eaf3ee;color:#08160f}
+.seg{display:flex}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0;border-left:0}
+#msg{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);background:#eaf3ee;color:#08160f;padding:8px 8px 8px 14px;border-radius:6px;display:flex;gap:10px;align-items:center}
+#msg button{color:#08160f;background:#fff;border-color:#9db3a7}
+header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#eaf3ee;background:var(--deep)}
+#start h2{font-size:34px}#start p{margin:0;max-width:46ch;color:#b9cfc3}
+#start .file{background:var(--hot);color:#111;border-color:var(--hot);font-weight:600}
+#drop{position:absolute;inset:0;background:#08160fe6;color:#fff;display:grid;place-items:center;font-size:24px;text-align:center;padding:20px;border:4px dashed var(--hot);z-index:5}
+</style>
+<div class="app">
+<header>
+  <h1>PlaceMap</h1><span id="board">Loading board…</span>
+  <select id="pcbSel" aria-label="Board in this project" hidden></select><select id="bomSel" aria-label="BOM in this project" hidden></select>
+  <label class="file dir">Open project folder<input type="file" id="dirFile" webkitdirectory multiple></label>
+  <label class="file">Open PCB file<input type="file" id="pcbFile" accept=".pcbdoc,.kicad_pcb,.PcbDoc"></label>
+  <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt"></label>
+</header>
+<main class="map" id="map">
+  <canvas id="cv" aria-label="Board map. Drag to move, scroll to zoom, click a part to select it."></canvas>
+  <div class="tools">
+    <div class="seg"><button id="sT">Top</button><button id="sB">Bottom</button></div>
+    <button id="rot">Rotate</button><button id="fit">Whole board</button><button id="zoomTo" aria-pressed="false">Zoom to part</button>
+  </div>
+  <div id="start" hidden><h2>Drop your project folder here</h2><p>It finds the board and the BOM by itself. Works with Altium (.PcbDoc) and KiCad (.kicad_pcb). Your files stay on this computer.</p><label class="file" for="dirFile">Open project folder</label><p>Or open one PCB file with the button at the top.</p></div>
+  <div id="msg" role="status" hidden><span></span><button hidden>Undo</button></div>
+</main>
+<style>
+aside{display:grid;grid-template-rows:auto auto minmax(0,1fr);border-left:1px solid var(--line)}
+.now{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.now canvas{width:150px;height:150px;background:var(--deep);border-radius:6px}
+.ref{font-size:44px;font-weight:700}
+.now p{margin:2px 0;font-size:15px;overflow-wrap:anywhere}.now .s{color:var(--soft)}
+#lcsc{min-height:44px;padding:2px 10px;margin:4px 0;gap:8px;justify-content:flex-start;max-width:100%}#lcsc small{font-size:14px;color:var(--soft)}#lcsc b{font-size:21px;font-weight:600;overflow-wrap:anywhere;text-align:left}#lcsc:disabled{opacity:1;border-style:dashed}
+.act{grid-column:1/-1;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px}
+.flt{padding:10px 14px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.flt input[type=search]{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);font-size:16px}
+.flt div{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:15px}
+.flt label{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
+.flt input[type=checkbox]{width:18px;height:18px;accent-color:var(--go)}
+#total{margin-left:auto;font-weight:600}
+#list{overflow-y:auto;overscroll-behavior:contain}
+.g{border-bottom:1px solid var(--line)}
+.g>button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;padding:9px 14px;min-height:44px}
+.g>button:hover{background:var(--field)}.g>button:focus-visible{outline:3px solid #ff4fa8;outline-offset:-3px}
+.g.on{background:var(--sel)}.g.on>button:hover{background:none}
+.g b{font-weight:600;overflow-wrap:anywhere}.g small{font-size:14px;color:var(--soft);overflow-wrap:anywhere;grid-column:1}
+.g i{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}
+.g.all b{text-decoration:line-through}.g.all i{color:var(--go)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 12px}
+.chips button{min-height:36px;padding:0 10px;font-size:15px}
+.chips .ok{color:var(--go);text-decoration:line-through}
+.chips .cur{background:var(--hot);color:#111;border-color:#111}
+.none{padding:20px 14px;color:var(--soft)}
+@media(max-width:820px){.app{grid-template:auto minmax(0,44%) minmax(0,1fr)/minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line);display:block;overflow-y:auto}#list{overflow:visible}.now{position:sticky;top:0;background:var(--bg);z-index:2;grid-template-columns:96px minmax(0,1fr);padding:8px 14px;gap:8px 12px}.now canvas{width:96px;height:96px}.ref{font-size:34px}header h1{font-size:20px}header{padding:6px 12px}.file{padding:0 10px}}
+@media(max-width:480px){header .dir{display:none}#board{order:3;flex-basis:100%;font-size:14px}header h1{flex:1}.tools button{padding:0 10px;font-size:15px}}
+</style>
+<aside>
+  <section class="now">
+    <canvas id="lens" aria-label="Close-up of the current part"></canvas>
+    <div><div class="ref" id="ref">–</div><p id="val">Pick a part from the list</p><button id="lcsc" title="Click to copy" hidden><small></small><b></b></button><p class="s" id="pos"></p><p class="s" id="pin" hidden>Red dot is pin 1</p></div>
+    <div class="act"><button disabled id="prev" title="Left arrow">Previous</button><button disabled id="next" title="Right arrow">Next</button><button disabled id="ok" class="go" title="Space">Placed, go next</button></div>
+  </section>
+  <section class="flt">
+    <input type="search" id="q" placeholder="Search value, C12, LCSC number" aria-label="Search parts">
+    <div><label><input type="checkbox" id="hideDone">Hide finished</label><label id="obl" hidden><input type="checkbox" id="onlyBom" checked>Only parts in BOM</label><span id="total"></span></div>
+    <div><button id="reset">Start a new board</button></div>
+  </section>
+  <section id="list"></section>
+</aside>
+</div>
+<div id="drop" hidden>Drop your project folder, PCB file or BOM here</div>
+<script id="sample" type="application/json"></script>
+<!-- PlaceMap.bat fills this with the files of its own folder: one line each, path|time|content in base64. -->
+<script id="proj" type="text/plain">@@PROJECT@@</script>
+
+<!-- Readers for Altium, KiCad and BOM files. All run in the browser; nothing is uploaded. -->
+<script id="core">
+const PlaceMap = (() => {
+const r3 = v => Math.round(v*1000)/1000;
+const rad = d => d*Math.PI/180;
+const natural = (a,b) => a.localeCompare(b,undefined,{numeric:true});
+
+/* Arc as points. Angles in degrees, in the same axes as the points. */
+function arcPts(cx,cy,r,a0,a1){
+  const n = Math.max(2,Math.ceil(Math.abs(a1-a0)/12)), p=[];
+  for(let i=0;i<=n;i++){const a=rad(a0+(a1-a0)*i/n);p.push(r3(cx+r*Math.cos(a)),r3(cy+r*Math.sin(a)))}
+  return p;
+}
+function arc3(x1,y1,x2,y2,x3,y3){
+  const d=2*(x1*(y2-y3)+x2*(y3-y1)+x3*(y1-y2));
+  if(Math.abs(d)<1e-9) return [x1,y1,x3,y3];
+  const s1=x1*x1+y1*y1,s2=x2*x2+y2*y2,s3=x3*x3+y3*y3;
+  const cx=(s1*(y2-y3)+s2*(y3-y1)+s3*(y1-y2))/d, cy=(s1*(x3-x2)+s2*(x1-x3)+s3*(x2-x1))/d;
+  const A=(x,y)=>Math.atan2(y-cy,x-cx)*180/Math.PI, m=v=>((v%360)+360)%360;
+  const a=A(x1,y1), mid=m(A(x2,y2)-a), end=m(A(x3,y3)-a);
+  return arcPts(cx,cy,Math.hypot(x1-cx,y1-cy),a,mid<=end?a+end:a+end-360);
+}
+
+/* Bounding box, using pads and silkscreen. Pads: [shape,x,y,w,h,rot,side,hole,round,pin1] */
+function finish(b){
+  for(const p of b.parts){
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    const add=(x,y,e)=>{x0=Math.min(x0,x-e);y0=Math.min(y0,y-e);x1=Math.max(x1,x+e);y1=Math.max(y1,y+e)};
+    for(const d of p.pads){const c=Math.abs(Math.cos(rad(d[5]))),s=Math.abs(Math.sin(rad(d[5]))),w=(d[3]*c+d[4]*s)/2,h=(d[3]*s+d[4]*c)/2;add(d[1]-w,d[2]-h,0);add(d[1]+w,d[2]+h,0)}
+    for(const s of p.silk) for(let i=2;i<s.length;i+=2) add(s[i],s[i+1],s[1]/2);
+    if(x0>x1){x0=p.x-.5;x1=p.x+.5;y0=p.y-.5;y1=p.y+.5}
+    p.box=[x0,y0,x1,y1].map(r3);
+  }
+  let pts=b.outline.flat();
+  if(pts.length<6){pts=b.parts.flatMap(p=>p.box);let X=pts.filter((_,i)=>i%2==0),Y=pts.filter((_,i)=>i%2),m=2;
+    const a=Math.min(...X)-m,c=Math.max(...X)+m,d=Math.min(...Y)-m,e=Math.max(...Y)+m;b.outline=[[a,d,c,d,c,e,a,e,a,d]];b.guess=true;pts=b.outline[0]}
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(let i=0;i<pts.length;i+=2){x0=Math.min(x0,pts[i]);x1=Math.max(x1,pts[i]);y0=Math.min(y0,pts[i+1]);y1=Math.max(y1,pts[i+1])}
+  b.box=[x0,y0,x1,y1];
+  b.parts=b.parts.filter(p=>p.r&&(p.pads.length||p.silk.length)).sort((a,c)=>natural(a.r,c.r));
+  const seen={};for(const p of b.parts){const n=seen[p.r]=(seen[p.r]||0)+1;p.id=n>1?p.r+'#'+n:p.r}
+  if(!b.parts.length) throw Error('No components were found in this file.');
+  return b;
+}
+/* Join loose edge segments into closed loops so the board can be filled. */
+function chain(segs){
+  const out=[]; segs=segs.filter(s=>s.length>=4).map(s=>s.slice());
+  const near=(a,b,c,d)=>Math.abs(a-c)<.02&&Math.abs(b-d)<.02;
+  while(segs.length){
+    let c=segs.pop(),hit=true;
+    while(hit&&!near(c[0],c[1],c.at(-2),c.at(-1))){
+      hit=false;const ex=c.at(-2),ey=c.at(-1);
+      for(let i=0;i<segs.length;i++){const s=segs[i];
+        if(near(s[0],s[1],ex,ey)){c=c.concat(s.slice(2));segs.splice(i,1);hit=true;break}
+        if(near(s.at(-2),s.at(-1),ex,ey)){const r=[];for(let k=s.length-4;k>=0;k-=2)r.push(s[k],s[k+1]);c=c.concat(r);segs.splice(i,1);hit=true;break}
+      }
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+/* ---------- Altium .PcbDoc (OLE compound file) ---------- */
+function ole(buf){
+  const d=new DataView(buf),u8=new Uint8Array(buf);
+  const ss=1<<d.getUint16(30,true),ms=1<<d.getUint16(32,true),cut=d.getUint32(56,true),END=0xFFFFFFFA;
+  const at=s=>(s+1)*ss, fatS=[];
+  for(let i=0;i<109;i++){const s=d.getUint32(76+i*4,true);if(s<END)fatS.push(s)}
+  for(let s=d.getUint32(68,true),k=0;s<END&&k<1e5;k++){const o=at(s);for(let i=0;i<ss/4-1;i++){const v=d.getUint32(o+i*4,true);if(v<END)fatS.push(v)}s=d.getUint32(o+ss-4,true)}
+  const fat=new Uint32Array(fatS.length*ss/4);let n=0;
+  for(const s of fatS){const o=at(s);for(let i=0;i<ss/4;i++)fat[n++]=o+i*4+4<=buf.byteLength?d.getUint32(o+i*4,true):0xFFFFFFFF}
+  const read=(s,size)=>{const c=[];for(let k=0;s<END&&k<=fat.length;k++){c.push(s);s=fat[s]}
+    const o=new Uint8Array(c.length*ss);c.forEach((v,i)=>o.set(u8.subarray(at(v),at(v)+ss),i*ss));return size==null?o:o.subarray(0,size)};
+  const dir=read(d.getUint32(48,true)),dv=new DataView(dir.buffer),E=[];
+  for(let o=0;o+128<=dir.length;o+=128){const l=dv.getUint16(o+64,true);let nm='';for(let i=0;i<l-2;i+=2)nm+=String.fromCharCode(dv.getUint16(o+i,true));
+    E.push({nm,t:dir[o+66],l:dv.getUint32(o+68,true),r:dv.getUint32(o+72,true),c:dv.getUint32(o+76,true),s:dv.getUint32(o+116,true),z:dv.getUint32(o+120,true)})}
+  const mini=read(E[0].s,E[0].z),mfs=d.getUint32(60,true),mf=mfs<END?new Uint32Array(read(mfs).buffer):[];
+  const files={},seen=new Set();
+  const walk=(i,p)=>{const st=[i];while(st.length){const j=st.pop();if(j>=E.length||seen.has(j))continue;seen.add(j);const e=E[j];st.push(e.l,e.r);
+    if(e.t===2)files[(p+e.nm).toLowerCase()]=e;else if(e.t===1)walk(e.c,p+e.nm+'/')}};
+  walk(E[0].c,'');
+  return name=>{const e=files[name.toLowerCase()];if(!e)return new Uint8Array(0);if(e.z>=cut)return read(e.s,e.z);
+    const o=new Uint8Array(Math.ceil(e.z/ms)*ms);let s=e.s;for(let i=0;s<END&&i<o.length;i+=ms){o.set(mini.subarray(s*ms,s*ms+ms),i);s=mf[s]}return o.slice(0,e.z)};
+}
+const latin=new TextDecoder('windows-1252');
+function props(s){const o={};for(const f of s.replace(/\0/g,'').split('|')){const i=f.indexOf('=');if(i>0){const k=f.slice(0,i).trim().toUpperCase();if(!(k in o))o[k]=f.slice(i+1).trim()}}
+  for(const k in o)if(k.startsWith('UNICODE__')&&/^[\d,]+$/.test(o[k]))o[k.slice(9)]=String.fromCharCode(...o[k].split(','));return o}
+const view=u=>new DataView(u.buffer,u.byteOffset,u.byteLength);
+
+function altium(buf,name){
+  const st=ole(buf), U=2.54e-6, NO=65535;
+  const parts=[],silk=[],txt=[],free=[],cuts=[];
+  const X=v=>r3(v*U),Y=v=>r3(-v*U);
+  const mil=s=>{const v=parseFloat(s)||0;return /mm\s*$/i.test(s)?v:v*.0254};
+  {const c=st('Components6/Data'),d=view(c);let o=0;
+   while(o+4<=c.length){const n=d.getUint32(o,true)&0xFFFFFF;o+=4;const p=props(latin.decode(c.subarray(o,o+n)));o+=n;
+    parts.push({r:p.SOURCEDESIGNATOR||'',v:'',f:p.PATTERN||'',d:p.SOURCEDESCRIPTION||'',lib:p.SOURCELIBREFERENCE||'',s:p.LAYER==='BOTTOM'?'B':'T',x:r3(mil(p.X||'')),y:r3(-mil(p.Y||'')),a:parseFloat(p.ROTATION)||0,pads:[],silk:[]})}}
+  if(!parts.length) throw Error('This Altium file has no components, or it is saved in the old ASCII format. In Altium use Save As, PCB Binary Files.');
+  const side=l=>l===33?'T':l===34?'B':'';
+  const put=(l,c,w,pts)=>{const s=side(l);if(!s)return;(parts[c]?parts[c].silk:silk).push([s,r3(w),...pts])};
+  /* Walk a primitive stream: one type byte, then a fixed number of length-prefixed blocks. */
+  const each=(file,blocks,fn)=>{const b=st(file),d=view(b);let o=0;
+    while(o+5<=b.length){const t=b[o++],k=blocks[t];if(!k)throw Error('Unknown record '+t+' in '+file);const S=[];
+      for(let i=0;i<k;i++){const n=d.getUint32(o,true);o+=4;if(o+n>b.length)return;S.push(b.subarray(o,o+n));o+=n}fn(t,S)}};
+  each('Tracks6/Data',{4:1},(t,[s])=>{const d=view(s);if(!side(s[0]))return;put(s[0],d.getUint16(7,true),d.getUint32(29,true)*U,[X(d.getInt32(13,true)),Y(d.getInt32(17,true)),X(d.getInt32(21,true)),Y(d.getInt32(25,true))])});
+  each('Arcs6/Data',{1:1},(t,[s])=>{const d=view(s);if(!side(s[0]))return;let a=d.getFloat64(25,true),e=d.getFloat64(33,true);if(e<=a)e+=360;
+    put(s[0],d.getUint16(7,true),d.getUint32(41,true)*U,arcPts(d.getInt32(13,true)*U,-d.getInt32(17,true)*U,d.getUint32(21,true)*U,-a,-e))});
+  each('Fills6/Data',{6:1},(t,[s])=>{const d=view(s);if(!side(s[0]))return;const x0=d.getInt32(13,true)*U,y0=-d.getInt32(17,true)*U,x1=d.getInt32(21,true)*U,y1=-d.getInt32(25,true)*U,a=rad(-d.getFloat64(29,true)),cx=(x0+x1)/2,cy=(y0+y1)/2;
+    const q=[[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]].flatMap(([x,y])=>[r3(cx+(x-cx)*Math.cos(a)-(y-cy)*Math.sin(a)),r3(cy+(x-cx)*Math.sin(a)+(y-cy)*Math.cos(a))]);put(s[0],d.getUint16(7,true),0,q)});
+  each('Pads6/Data',{2:6},(t,S)=>{const s=S[4],d=view(s),z=S[5];if(s.length<60)return;const l=s[0];if(l!==1&&l!==32&&l!==74)return;
+    const c=d.getUint16(7,true),bot=l===32,w=d.getInt32(bot?37:21,true)*U,h=d.getInt32(bot?41:25,true)*U,hole=d.getUint32(45,true)*U;
+    let sh=s[bot?51:49],rr=0;const i=bot?31:0;if(z.length>=596&&z[532+i]===9){sh=9;rr=z[564+i]/200}
+    const nm=latin.decode(S[0].subarray(1,1+S[0][0]));
+    const pad=[sh===1?'o':sh===9||sh===3?'r':'b',X(d.getInt32(13,true)),Y(d.getInt32(17,true)),r3(w),r3(h),-d.getFloat64(52,true),l===74?'A':bot?'B':'T',r3(hole),sh===3?.25:rr,/^(1|A1)$/i.test(nm)?1:0];
+    (parts[c]?parts[c].pads:free).push(pad)});
+  each('Texts6/Data',{5:2},(t,[s,q])=>{const d=view(s),c=d.getUint16(7,true),str=latin.decode(q.subarray(1,1+q[0])),p=parts[c];
+    if(p&&s[40]&&str&&str[0]!=='.')p.v=str;
+    if(p&&s[41]&&str&&str[0]!=='.')p.r=str;
+    const k=side(s[0]);if(k&&!p&&str&&str[0]!=='.'&&txt.length<400)txt.push([k,X(d.getInt32(13,true)),Y(d.getInt32(17,true)),r3(d.getUint32(21,true)*U),-d.getFloat64(27,true),s[35],0,str])});
+  each('Regions6/Data',{11:1},(t,[s])=>{const d=view(s);if(s.length<26)return;const n=d.getUint32(18,true),pr=props(latin.decode(s.subarray(22,22+n)));let o=22+n;if(o+4>s.length)return;const m=d.getUint32(o,true);o+=4;const cut=pr.ISBOARDCUTOUT==='TRUE';
+    if((!cut&&!side(s[0]))||o+m*16>s.length)return;const q=[];for(let i=0;i<m;i++,o+=16)q.push(X(d.getFloat64(o,true)),Y(d.getFloat64(o+8,true)));q.push(q[0],q[1]);
+    if(cut)cuts.push(q);else put(s[0],d.getUint16(7,true),0,q)});
+  const bd=st('Board6/Data'),bp=props(latin.decode(bd.subarray(4,4+Math.min(bd.length-4,view(bd).getUint32(0,true))))),out=[];
+  for(let i=0;bp['VX'+i]!=null;i++){const x=mil(bp['VX'+i]),y=-mil(bp['VY'+i]);
+    if(bp['KIND'+i]==='1'){const cx=mil(bp['CX'+i]),cy=-mil(bp['CY'+i]),r=mil(bp['R'+i]);let a=parseFloat(bp['SA'+i]),e=parseFloat(bp['EA'+i]);if(e<=a)e+=360;
+      let q=arcPts(cx,cy,r,-a,-e);if(Math.hypot(q[0]-x,q[1]-y)>Math.hypot(q.at(-2)-x,q.at(-1)-y)){const z=[];for(let k=q.length-2;k>=0;k-=2)z.push(q[k],q[k+1]);q=z}out.push(...q)}
+    else out.push(r3(x),r3(y))}
+  if(out.length)out.push(out[0],out[1]);
+  for(const p of parts){if(!p.v||p.v[0]==='=')p.v=p.lib||p.f;delete p.lib}
+  return finish({name,kind:'Altium',outline:[out,...cuts],parts,silk,txt,free});
+}
+
+/* ---------- KiCad .kicad_pcb ---------- */
+function sexp(t){
+  const root=[],stack=[root];let i=0;const n=t.length;
+  while(i<n){const c=t.charCodeAt(i);
+    if(c===40){const l=[];stack[stack.length-1].push(l);stack.push(l);i++}
+    else if(c===41){if(stack.length>1)stack.pop();i++}
+    else if(c===34){let j=i+1,esc=false;while(j<n){const k=t.charCodeAt(j);if(k===92){esc=true;j+=2;continue}if(k===34)break;j++}
+      let s=t.slice(i+1,j);if(esc)s=s.replace(/\\n/g,' ').replace(/\\(.)/g,'$1');stack[stack.length-1].push(s);i=j+1}
+    else if(c<=32)i++;
+    else{let j=i;while(j<n){const k=t.charCodeAt(j);if(k<=32||k===40||k===41)break;j++}stack[stack.length-1].push(t.slice(i,j));i=j}}
+  return root[0];
+}
+function kicad(text,name){
+  const R=sexp(text);if(!R||R[0]!=='kicad_pcb')throw Error('This does not look like a KiCad board file.');
+  const kid=(l,k)=>l.find(e=>Array.isArray(e)&&e[0]===k),kids=(l,k)=>l.filter(e=>Array.isArray(e)&&e[0]===k),N=(l,i)=>parseFloat(l&&l[i])||0;
+  const edge=[],silk=[],txt=[],free=[],parts=[];
+  const sideOf=l=>/^F\.(SilkS|Silkscreen)$/.test(l)?'T':/^B\.(SilkS|Silkscreen)$/.test(l)?'B':'';
+  /* Graphic shape to point lists. f moves a footprint point onto the board. */
+  const shape=(e,k,f)=>{const P=n=>{const q=kid(e,n);return q?[N(q,1),N(q,2)]:null},m=a=>{const o=[];for(let i=0;i<a.length;i+=2)o.push(...f(a[i],a[i+1]).map(r3));return o};
+    const s=P('start'),z=P('end');
+    if(k==='line')return[m([...s,...z])];
+    if(k==='rect')return[m([s[0],s[1],z[0],s[1],z[0],z[1],s[0],z[1],s[0],s[1]])];
+    if(k==='circle'){const c=P('center');return[m(arcPts(c[0],c[1],Math.hypot(z[0]-c[0],z[1]-c[1]),0,360))]}
+    if(k==='arc'){const q=P('mid');if(q)return[m(arc3(...s,...q,...z))];const a=N(kid(e,'angle'),1),b=Math.atan2(z[1]-s[1],z[0]-s[0])*180/Math.PI;return[m(arcPts(s[0],s[1],Math.hypot(z[0]-s[0],z[1]-s[1]),b,b+a))]}
+    const pts=[];for(const q of kid(e,'pts')||[]){if(q[0]==='xy')pts.push(N(q,1),N(q,2));else if(q[0]==='arc'){const g=n=>{const v=kid(q,n);return[N(v,1),N(v,2)]};pts.push(...arc3(...g('start'),...g('mid'),...g('end')))}}
+    if(k==='curve'&&pts.length===8){const o=[];for(let i=0;i<=16;i++){const t=i/16,u=1-t;for(const j of[0,1])o.push(u*u*u*pts[j]+3*u*u*t*pts[2+j]+3*u*t*t*pts[4+j]+t*t*t*pts[6+j])}return[m(o)]}
+    if(k==='poly'&&pts.length)pts.push(pts[0],pts[1]);return pts.length?[m(pts)]:[]};
+  const wid=e=>{const s=kid(e,'stroke');return N(s?kid(s,'width'):kid(e,'width'),1)};
+  const layer=e=>{const l=kid(e,'layer');return l?String(l[1]):''};
+  const graphics=(list,pre,f,dst)=>{for(const e of list){if(!Array.isArray(e))continue;const m=/^(gr|fp)_(line|rect|circle|arc|poly|curve)$/.exec(e[0]);if(!m||m[1]!==pre)continue;const l=layer(e);
+    if(l==='Edge.Cuts')edge.push(...shape(e,m[2],f));else{const s=sideOf(l);if(s){const w=wid(e);for(const p of shape(e,m[2],f))dst.push([s,m[2]==='poly'?0:r3(w||.1),...p])}}}};
+  graphics(R,'gr',(x,y)=>[x,y],silk);
+  for(const e of kids(R,'gr_text')){const s=sideOf(layer(e)),a=kid(e,'at'),ef=kid(e,'effects');if(!s||!a)continue;const j=ef&&kid(ef,'justify')||[],h=ef&&kid(ef,'font')&&kid(kid(ef,'font'),'size');
+    txt.push([s,N(a,1),N(a,2),N(h,1)||1,-N(a,3),j.includes('mirror')?1:0,j.includes('left')?1:j.includes('right')?3:2,String(e[1])])}
+  for(const fp of R){if(!Array.isArray(fp)||(fp[0]!=='footprint'&&fp[0]!=='module'))continue;
+    const at=kid(fp,'at'),x=N(at,1),y=N(at,2),a=N(at,3),c=Math.cos(rad(-a)),s=Math.sin(rad(-a)),f=(u,v)=>[x+u*c-v*s,y+u*s+v*c];
+    const pr={};for(const e of kids(fp,'property'))pr[String(e[1]).toLowerCase()]=String(e[2]??'');
+    for(const e of kids(fp,'fp_text')){if(e[1]==='reference'&&!pr.reference)pr.reference=String(e[2]);if(e[1]==='value'&&!pr.value)pr.value=String(e[2])}
+    const attr=(kid(fp,'attr')||[]).join(' '),pads=[],sk=[];
+    graphics(fp,'fp',f,sk);
+    for(const p of kids(fp,'pad')){const q=kid(p,'at'),z=kid(p,'size'),ls=(kid(p,'layers')||[]).join(' '),dr=kid(p,'drill');let[u,v]=f(N(q,1),N(q,2));const pr=N(q,3);
+      const F=/F\.Cu/.test(ls),B=/B\.Cu/.test(ls),all=/\*\.Cu|F&B\.Cu/.test(ls)||(F&&B);if(!all&&!F&&!B)continue;
+      const off=dr&&kid(dr,'offset');if(off){const k=rad(-pr),ox=N(off,1),oy=N(off,2);u+=ox*Math.cos(k)-oy*Math.sin(k);v+=ox*Math.sin(k)+oy*Math.cos(k)}
+      const sh=p[3]==='circle'?'o':p[3]==='oval'?'o':p[3]==='roundrect'?'r':'b',hole=dr?(dr[1]==='oval'?Math.min(N(dr,2),N(dr,3)||N(dr,2)):N(dr,1)):0;
+      pads.push([sh,r3(u),r3(v),N(z,1),N(z,2),-pr,all?'A':F?'T':'B',hole,N(kid(p,'roundrect_rratio'),1),/^(1|A1)$/i.test(String(p[1]))?1:0])}
+    const ref=pr.reference||'',keep=ref&&!/^REF\*\*$|^#/.test(ref)&&!/board_only|virtual/.test(attr);
+    if(!keep){free.push(...pads);silk.push(...sk);continue}
+    const ks=Object.keys(pr).filter(k=>pr[k]),code=ks.find(k=>/lcsc|jlc/.test(k))||ks.find(k=>/mpn|part.?n/.test(k));
+    parts.push({r:ref,v:pr.value||'',f:String(fp[1]).replace(/^.*:/,''),d:pr.description||'',n:code?pr[code]:'',s:layer(fp)==='B.Cu'?'B':'T',x:r3(x),y:r3(y),a,pads,silk:sk,...(/\bdnp\b/.test(attr)?{dnp:1}:{})})}
+  return finish({name,kind:'KiCad',outline:chain(edge),parts,silk,txt,free});
+}
+
+/* ---------- BOM: .xlsx or .csv ---------- */
+async function unzip(buf){
+  const d=new DataView(buf);let e=buf.byteLength-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('This Excel file could not be read. Save it as .xlsx or .csv.');
+  const f={};let o=d.getUint32(e+16,true);
+  for(let n=d.getUint16(e+10,true);n--;){const m=d.getUint16(o+10,true),z=d.getUint32(o+20,true),l=d.getUint16(o+28,true),x=d.getUint16(o+30,true),c=d.getUint16(o+32,true),h=d.getUint32(o+42,true),nm=new TextDecoder().decode(new Uint8Array(buf,o+46,l));
+    f[nm]=async()=>{const s=h+30+d.getUint16(h+26,true)+d.getUint16(h+28,true),raw=new Uint8Array(buf,s,z);return new TextDecoder().decode(m?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():raw)};o+=46+l+x+c}
+  return f;
+}
+const ent=s=>s.replace(/<[^>]+>/g,'').replace(/&#x([0-9a-f]+);/gi,(_,h)=>String.fromCodePoint(parseInt(h,16))).replace(/&#(\d+);/g,(_,h)=>String.fromCodePoint(+h)).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+const texts=s=>[...s.replace(/<(?:\w+:)?rPh[\s\S]*?<\/(?:\w+:)?rPh>/g,'').matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(m=>ent(m[1])).join('');
+async function xlsx(buf){
+  const z=await unzip(buf),ss=z['xl/sharedStrings.xml']?[...(await z['xl/sharedStrings.xml']()).matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(m=>texts(m[1])):[];
+  const all=[];
+  for(const k of Object.keys(z).filter(k=>/^xl\/worksheets\/[^/]+\.xml$/.test(k)).sort(natural)){const rows=[];
+    for(const r of (await z[k]()).matchAll(/<(?:\w+:)?row[\s>][\s\S]*?<\/(?:\w+:)?row>/g)){const row=[];
+      for(const c of r[0].matchAll(/<(?:\w+:)?c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)){const ref=/\br="([A-Z]+)/.exec(c[1]),t=/\bt="(\w+)"/.exec(c[1]),v=/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/.exec(c[2]||'');
+        const i=ref?[...ref[1]].reduce((a,x)=>a*26+x.charCodeAt(0)-64,0)-1:row.length;row[i]=t&&t[1]==='s'?ss[+v?.[1]]||'':t&&t[1]==='inlineStr'?texts(c[2]||''):v?ent(v[1]):''}
+      rows.push(Array.from(row,x=>x??''))}all.push(rows)}
+  return all;
+}
+function csv(t){
+  const first=t.split('\n').slice(0,20).join('\n'),sep=[',',';','\t'].sort((a,b)=>first.split(b).length-first.split(a).length)[0],rows=[];let row=[],c='',q=false;
+  for(let i=0;i<t.length;i++){const h=t[i];if(q){if(h==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=h}
+    else if(h==='"')q=true;else if(h===sep){row.push(c);c=''}else if(h==='\n'){row.push(c);rows.push(row);row=[];c=''}else if(h!=='\r')c+=h}
+  row.push(c);rows.push(row);return[rows];
+}
+function refs(s){const o=[];for(const w of String(s).split(/[\s,;]+/)){const m=/^([A-Za-z_]+)(\d+)-(?:\1)?(\d+)$/.exec(w);
+  if(m&&+m[3]>+m[2]&&m[3]-m[2]<1000)for(let i=+m[2];i<=+m[3];i++)o.push(m[1]+i);else if(w)o.push(w)}return o}
+/* Any table with a Designator / Reference column is accepted. */
+function bom(sheets){
+  for(const rows of sheets)for(let i=0;i<Math.min(rows.length,40);i++){const h=rows[i].map(x=>String(x).trim().toLowerCase()),col=re=>h.findIndex(x=>re.test(x)),D=col(/^(designators?|references?|refs?|ref ?des|reference designators?)$/);if(D<0)continue;
+    const V=[/^name$/,/^comment$/,/^values?$/,/^(part|manufacturer part|mpn)/,/^description$/].map(col).find(x=>x>=0)??-1,L=[/lcsc|jlc/,/supplier part|part ?(number|no|#)|mpn/].map(col).find(x=>x>=0)??-1,F=col(/footprint|package/),S=col(/^description$/),out=[];
+    for(const r of rows.slice(i+1)){const g=refs(r[D]||'');if(g.length)out.push({v:String(r[V]??'').trim(),n:L===V?'':String(r[L]??'').trim(),f:String(r[F]??'').trim(),d:String(r[S]??'').trim(),refs:g})}
+    if(out.length)return out}
+  throw Error('No Designator or Reference column was found in this BOM.');
+}
+function decode(buf){const b=new Uint8Array(buf);return new TextDecoder(b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'utf-8').decode(buf)}
+async function readBom(buf){const b=new Uint8Array(buf);return bom(b[0]===80&&b[1]===75?await xlsx(buf):csv(decode(buf)))}
+function readPcb(buf,name){const b=new Uint8Array(buf);
+  if(b[0]===0xD0&&b[1]===0xCF)return altium(buf,name);const t=decode(buf);
+  if(/^\s*\(kicad_pcb/.test(t))return kicad(t,name);
+  if(/^\|RECORD=/.test(t))throw Error('This Altium file is in ASCII format. In Altium use Save As, PCB Binary Files.');
+  throw Error('Not a board file. Open a .PcbDoc (Altium) or .kicad_pcb (KiCad) file.')}
+return{readPcb,readBom,natural};
+})();
+if(typeof module!=='undefined')module.exports=PlaceMap;
+</script>
+
+<!-- The page itself -->
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('cv'),lens=$('lens');
+const store={get(k){try{return JSON.parse(localStorage.getItem('placemap:'+k))}catch{return null}},set(k,v){try{localStorage.setItem('placemap:'+k,JSON.stringify(v))}catch{}}};
+let B=null,bom=null,groups=[],byId={},done=new Set(),grp=null,cur=null,side='T',rot=0,zoomTo=false;
+let S=5,TX=0,TY=0,layers={},raf=0,undo=null,msgT=0;
+
+/* Each copy of this file on a computer remembers its own board, so one copy per project works too. */
+const slot=location.protocol==='file:'?'last:'+location.pathname:'last';
+/* Ticks belong to a board name plus its set of parts, because many boards are called PCB1. */
+let tickKey='';
+function keyFor(b){let h=5381;for(const c of b.parts.map(p=>p.id).join())h=(h*33^c.charCodeAt(0))>>>0;return'done:'+b.name+':'+h.toString(36)}
+/* The last opened board is kept in this browser only. */
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('placemap',1);r.onupgradeneeded=()=>r.result.createObjectStore('b');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function keep(v){try{const d=await idb();d.transaction('b','readwrite').objectStore('b').put(v,slot)}catch{}}
+async function last(){try{const d=await idb();return await new Promise((ok,no)=>{const r=d.transaction('b').objectStore('b').get(slot);r.onsuccess=()=>ok(r.result);r.onerror=no})}catch{return null}}
+
+function say(t,back){const m=$('msg');m.firstChild.textContent=t;undo=back||null;m.lastElementChild.hidden=!back;m.hidden=false;clearTimeout(msgT);msgT=setTimeout(()=>m.hidden=true,back?9000:6000)}
+$('msg').lastElementChild.onclick=()=>{undo&&undo();$('msg').hidden=true};
+
+/* ---------- Data ---------- */
+function load(board,rows,fresh){
+  B=board;bom=rows||null;byId={};for(const p of B.parts)byId[p.id]=p;
+  tickKey=keyFor(B);$('start').hidden=true;
+  const old='done:'+B.name; /* ticks saved before the part set was in the key */
+  done=new Set((store.get(tickKey)||(location.protocol!=='file:'&&store.get(old))||[]).filter(i=>byId[i]));saveDone();try{if(location.protocol!=='file:')localStorage.removeItem('placemap:'+old)}catch{}
+  buildGroups();buildLayers();rot=0;
+  const n=s=>B.parts.filter(p=>p.s===s&&(!bom||p.bom)).length;side=n('B')>n('T')?'B':'T';
+  fit();$('board').textContent=B.name+', '+B.parts.length+' parts'+(bom?', BOM added':'');
+  const g=visible()[0];if(g)pick(g,null,true);else{grp=cur=null;show()}
+  if(fresh)keep({board:B,bom});
+}
+function buildGroups(){
+  const m=new Map();for(const p of B.parts)p.bom=0;
+  if(bom){const byRef={};for(const p of B.parts)(byRef[p.r.toLowerCase()]??=[]).push(p);
+    bom.forEach((r,i)=>{const ps=r.refs.flatMap(x=>byRef[x.toLowerCase()]||[]).filter(p=>!p.bom);ps.forEach(p=>p.bom=1);if(ps.length)m.set('b'+i,{v:r.v||ps[0].v,f:r.f||ps[0].f,d:r.d||ps[0].d,n:r.n,ps,inBom:true})})}
+  for(const p of B.parts)if(!p.bom){const k=p.v+'\n'+p.f;if(!m.has(k))m.set(k,{v:p.v||p.f,f:p.f,d:p.d,n:p.n||'',ps:[],inBom:false});m.get(k).ps.push(p)}
+  groups=[...m.values()];for(const g of groups)g.ps=route(g.ps);
+  $('obl').hidden=!bom;
+}
+/* Walk order: finish one side, always going to the nearest part next. */
+function route(ps){const out=[];for(const s of['T','B']){const l=ps.filter(p=>p.s===s);if(!l.length)continue;let c={x:B.box[0],y:B.box[1]};
+  while(l.length){let b=0,bd=1/0;l.forEach((p,i)=>{const d=(p.x-c.x)**2+(p.y-c.y)**2;if(d<bd){bd=d;b=i}});c=l.splice(b,1)[0];out.push(c)}}return out}
+function visible(){const q=$('q').value.trim().toLowerCase(),hd=$('hideDone').checked,ob=bom&&$('onlyBom').checked;
+  return groups.filter(g=>(!ob||g.inBom)&&(!hd||g===grp||g.ps.some(p=>!done.has(p.id)))&&(!q||g.ps.some(p=>p.r.toLowerCase()===q)||(!/^[a-z]+\d+$/.test(q)||!B.parts.some(p=>p.r.toLowerCase()===q))&&[g.v,g.f,g.d,g.n,...g.ps.map(p=>p.r)].join(' ').toLowerCase().includes(q)))}
+const saveDone=()=>store.set(tickKey,[...done]);
+
+/* ---------- List ---------- */
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function list(){
+  const L=$('list'),vs=visible(),top=L.scrollTop;L.textContent='';
+  for(const g of vs){const n=g.ps.filter(p=>done.has(p.id)).length,d=el('div','g'+(g===grp?' on':'')+(n===g.ps.length?' all':'')),b=el('button');
+    b.append(el('b','',g.v),el('i','',n+' / '+g.ps.length),el('small','',[g.f!==g.v&&g.f,g.n&&tag(g.n)+' '+g.n].filter(Boolean).join(', ')));b.onclick=()=>pick(g);d.append(b);
+    if(g===grp){const c=el('div','chips');for(const p of g.ps){const k=el('button',(done.has(p.id)?'ok ':'')+(p===cur?'cur':''),p.r);k.onclick=()=>pick(g,p);c.append(k)}d.append(c)}
+    L.append(d)}
+  if(!vs.length)L.append(el('p','none',$('q').value?'Nothing matches this search.':'All parts are placed.'));
+  L.scrollTop=top;
+  const pool=groups.filter(g=>!bom||!$('onlyBom').checked||g.inBom).flatMap(g=>g.ps);$('total').textContent=pool.filter(p=>done.has(p.id)).length+' of '+pool.length+' placed';
+}
+/* LCSC numbers look like C1691, the same as a capacitor name, so they always carry a label. */
+const tag=n=>/^C\d+$/i.test(n)?'LCSC':'Part no.';
+function code(){const b=$('lcsc'),n=grp?grp.n:'';b.hidden=!grp;b.disabled=!n;b.firstChild.textContent=n?tag(n):'No LCSC number in '+(grp&&grp.inBom?'BOM':'file');b.lastChild.textContent=n}
+$('lcsc').onclick=async()=>{const n=grp.n;try{await navigator.clipboard.writeText(n);say(n+' copied.')}catch{const t=document.createElement('textarea');t.value=n;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();say(ok?n+' copied.':'Copy was blocked by the browser. The number is '+n+'.')}$('lcsc').blur()};
+function show(){
+  code();
+  $('ref').textContent=cur?cur.r:'–';$('val').textContent=grp?grp.v:'Pick a part from the list';
+  $('pos').textContent=cur?(grp.ps.indexOf(cur)+1)+' of '+grp.ps.length+', '+(cur.s==='T'?'top':'bottom')+' side'+(cur.dnp?', do not place':''):'';
+  $('ok').textContent=cur&&done.has(cur.id)?'Mark not placed':'Placed, go next';
+  $('pin').hidden=!(cur&&cur.pads.some(d=>d[9]));for(const i of['prev','next','ok'])$(i).disabled=!cur;
+  $('sT').setAttribute('aria-pressed',side==='T');$('sB').setAttribute('aria-pressed',side==='B');$('zoomTo').setAttribute('aria-pressed',zoomTo);
+  list();draw();
+}
+function pick(g,p,quiet){grp=g;cur=p||g.ps.find(x=>!done.has(x.id)&&x.s===side)||g.ps.find(x=>!done.has(x.id))||g.ps[0];
+  if(cur.s!==side)flip(cur.s);aim();show();if(!quiet){const o=$('list').querySelector('.on');o&&innerWidth>820&&o.scrollIntoView({block:'nearest'})}}
+function step(d){if(!cur)return;const l=grp.ps;pick(grp,l[(l.indexOf(cur)+d+l.length)%l.length])}
+function mark(){
+  if(!cur)return;
+  if(done.has(cur.id)){done.delete(cur.id);saveDone();return show()}
+  done.add(cur.id);saveDone();const l=grp.ps,i=l.indexOf(cur);
+  const nx=[...l.slice(i+1),...l.slice(0,i)].find(p=>!done.has(p.id));
+  if(nx)return pick(grp,nx);
+  const vs=visible(),k=vs.indexOf(grp),ng=[...vs.slice(k+1),...vs.slice(0,k)].find(g=>g.ps.some(p=>!done.has(p.id)));
+  if(ng){say(grp.v+' is finished. Next: '+ng.v);pick(ng)}else{say('All parts are placed.');show()}
+}
+
+/* ---------- Board drawing. Units are mm; the bottom is shown as you see it after turning the board over. ---------- */
+const mat=(s,tx,ty)=>{const c=Math.cos(rot*Math.PI/2),n=Math.sin(rot*Math.PI/2),m=side==='B'?-1:1,cx=(B.box[0]+B.box[2])/2,cy=(B.box[1]+B.box[3])/2,a=s*c*m,b=s*n*m,d=-s*n,e=s*c;return[a,b,d,e,tx-a*cx-d*cy,ty-b*cx-e*cy]};
+const map=(m,x,y)=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];
+function padPath(P,d,g=0){const[k,x,y,w0,h0,r,,,rr]=d,w=w0+g,h=h0+g,q=new Path2D(),R=k==='o'?Math.min(w,h)/2:k==='r'?Math.min(w,h)*Math.min(rr||.1,.5):0;
+  if(R)q.roundRect(-w/2,-h/2,w,h,R);else q.rect(-w/2,-h/2,w,h);P.addPath(q,new DOMMatrix().translate(x,y).rotate(r))}
+function poly(P,a,i=0){P.moveTo(a[i],a[i+1]);for(i+=2;i<a.length;i+=2)P.lineTo(a[i],a[i+1])}
+function buildLayers(){
+  layers={edge:new Path2D(),hole:new Path2D()};for(const o of B.outline)if(o.length)poly(layers.edge,o);
+  for(const s of'TB'){const w={},fill=new Path2D(),pads=new Path2D(),pin=new Path2D();
+    for(const k of[...B.silk,...B.parts.flatMap(p=>p.silk)])if(k[0]===s){if(k[1])poly(w[Math.max(.08,k[1]).toFixed(2)]??=new Path2D(),k,2);else poly(fill,k,2)}
+    for(const d of[...B.free,...B.parts.flatMap(p=>p.pads)]){if(d[6]===s||d[6]==='A'){padPath(pads,d);if(d[9]){const r=Math.min(d[3],d[4])*.2;pin.moveTo(d[1]+r,d[2]);pin.arc(d[1],d[2],r,0,7)}}}
+    layers[s]={w,fill,pads,pin}}
+  for(const d of[...B.free,...B.parts.flatMap(p=>p.pads)])if(d[7]){layers.hole.moveTo(d[1]+d[7]/2,d[2]);layers.hole.arc(d[1],d[2],d[7]/2,0,7)}
+}
+function paint(c,W,H,m,s,close){
+  const dpr=devicePixelRatio||1;c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#08160f';c.fillRect(0,0,W,H);
+  const T=()=>c.setTransform(dpr*m[0],dpr*m[1],dpr*m[2],dpr*m[3],dpr*m[4],dpr*m[5]),L=layers[side];
+  T();c.fillStyle='#10593a';c.fill(layers.edge,'evenodd');c.strokeStyle='#5fa583';c.lineWidth=1.5/s;c.stroke(layers.edge);
+  c.fillStyle='#b9a56b';c.fill(L.pads);
+  c.lineCap=c.lineJoin='round';c.strokeStyle=c.fillStyle='#cfe3d8';for(const k in L.w){c.lineWidth=Math.max(+k,.6/s);c.stroke(L.w[k])}c.fill(L.fill,'evenodd');
+  for(const t of B.txt)if(t[0]===side&&t[3]*s>5){c.save();c.translate(t[1],t[2]);c.rotate(t[4]*Math.PI/180);if(t[5])c.scale(-1,1);c.scale(t[3]/10,t[3]/10);c.font='600 12px "Barlow Semi Condensed",sans-serif';c.textAlign=['left','left','center','right'][t[6]];c.textBaseline=t[6]?'middle':'alphabetic';c.fillText(t[7],0,0);c.restore()}
+  c.fillStyle='#08160f';c.fill(layers.hole);
+  c.fillStyle='#7a1f1f';if(s>12)c.fill(L.pin);
+  const box=(p,min)=>{const a=map(m,p.box[0],p.box[1]),b=map(m,p.box[2],p.box[3]);let x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]),w=Math.abs(a[0]-b[0]),h=Math.abs(a[1]-b[1]);const g=2.5;x-=g;y-=g;w+=2*g;h+=2*g;if(w<min){x-=(min-w)/2;w=min}if(h<min){y-=(min-h)/2;h=min}return[x,y,w,h]};
+  const S0=()=>c.setTransform(dpr,0,0,dpr,0,0);S0();
+  if(!close)for(const p of B.parts)if(done.has(p.id)&&p.s===side){const b=box(p,0);c.fillStyle='#08160f99';c.fillRect(...b);const x=b[0]+b[2]/2,y=b[1]+b[3]/2,r=Math.max(4,Math.min(9,b[2]/3,b[3]/2));c.strokeStyle='#5ee0a0';c.lineWidth=2.5;c.beginPath();c.moveTo(x-r,y);c.lineTo(x-r*.25,y+r*.75);c.lineTo(x+r,y-r*.8);c.stroke()}
+  if(grp)for(const p of grp.ps){if(p.s!==side||p===cur)continue;const d=done.has(p.id),b=box(p,12);if(!d){c.fillStyle='#ff4fa870';c.fillRect(...b)}c.strokeStyle='#ff4fa8';c.lineWidth=d?1:2.5;c.strokeRect(...b)}
+  if(cur&&cur.s===side){const b=box(cur,close?0:16),x=b[0]+b[2]/2,y=b[1]+b[3]/2;
+    if(!close){c.strokeStyle='#ffe600b0';c.lineWidth=1.5;c.beginPath();c.moveTo(0,y);c.lineTo(b[0],y);c.moveTo(b[0]+b[2],y);c.lineTo(W,y);c.moveTo(x,0);c.lineTo(x,b[1]);c.moveTo(x,b[1]+b[3]);c.lineTo(x,H);c.stroke()}
+    c.fillStyle=close?'#ffe60018':'#ffe60059';c.fillRect(...b);c.strokeStyle='#ffe600';c.lineWidth=3;c.strokeRect(...b);
+    if(close){T();c.fillStyle='#ff4a2e';const q=new Path2D();for(const d of cur.pads)if(d[9]&&(d[6]===side||d[6]==='A')){const r=Math.max(.12,Math.min(d[3],d[4])*.28);q.moveTo(d[1]+r,d[2]);q.arc(d[1],d[2],r,0,7)}c.fill(q);S0()}}
+  /* Names on parts, only where they fit, plus the selected ones. */
+  c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+  for(const p of B.parts){if(p.s!==side)continue;const on=grp&&grp.ps.includes(p),b=box(p,0),x=b[0]+b[2]/2,y=b[1]+b[3]/2;if(x<-50||y<-50||x>W+50||y>H+50)continue;
+    const fs=p===cur?17:on?13:Math.min(15,b[3]*.45,b[2]/(p.r.length*.6));if(close?p!==cur||true:!on&&fs<9)continue;
+    c.font='700 '+fs+'px "Barlow Semi Condensed","Arial Narrow",sans-serif';const below=on&&(b[2]<p.r.length*fs*.6||b[3]<fs*1.6),yy=below?b[1]-fs*.7:y;
+    if(on&&p!==cur&&done.has(p.id))continue;
+    c.strokeStyle='#08160f';c.lineWidth=4;c.strokeText(p.r,x,yy);c.fillStyle=p===cur?'#ffe600':'#fff';c.fillText(p.r,x,yy)}
+}
+function size(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1,w=Math.round(r.width*d),h=Math.round(r.height*d);if(c.width!==w||c.height!==h){c.width=w;c.height=h}return[r.width,r.height]}
+function draw(){if(raf||!B)return;raf=requestAnimationFrame(()=>{raf=0;const[W,H]=size(cv);if(W)paint(cv.getContext('2d'),W,H,mat(S,TX,TY),S,false);
+  const[w,h]=size(lens),x=lens.getContext('2d');if(cur&&w){const b=cur.box,s=Math.min(40,w*.62/Math.max(b[2]-b[0],b[3]-b[1])),m0=mat(s,0,0),q=map(m0,(b[0]+b[2])/2,(b[1]+b[3])/2);paint(x,w,h,mat(s,w/2-q[0],h/2-q[1]),s,true)}else x.clearRect(0,0,lens.width,lens.height)})}
+function fit(){if(!B)return;const[W,H]=size(cv),t=document.querySelector('.tools').offsetHeight+34,p=18;let w=B.box[2]-B.box[0],h=B.box[3]-B.box[1];if(rot%2)[w,h]=[h,w];S=Math.max(.1,Math.min((W-2*p)/w,(H-t-p)/h));TX=W/2;TY=t+(H-t-p)/2;draw()}
+function aim(){if(!cur)return;const[W,H]=size(cv),b=cur.box,x=(b[0]+b[2])/2,y=(b[1]+b[3])/2;
+  if(zoomTo)S=Math.min(45,Math.min(W,H)*.28/Math.max(b[2]-b[0],b[3]-b[1],1));
+  const q=map(mat(S,TX,TY),x,y);if(zoomTo||q[0]<30||q[1]<70||q[0]>W-30||q[1]>H-30){TX+=W/2-q[0];TY+=H/2-q[1]}}
+function flip(s){if(s===side)return;const[W,H]=size(cv);side=s;TX=W-TX}
+function zoom(k,x,y){const n=Math.max(.3,Math.min(150,S*k));k=n/S;S=n;TX=x-(x-TX)*k;TY=y-(y-TY)*k;draw()}
+
+/* ---------- Mouse and touch ---------- */
+const pt=new Map();let moved=0,pinch=0;
+const xy=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pt.set(e.pointerId,xy(e));if(pt.size===1)moved=0;pinch=0};
+cv.onpointermove=e=>{const o=pt.get(e.pointerId);if(!o)return;const n=xy(e);pt.set(e.pointerId,n);
+  if(pt.size===1){TX+=n[0]-o[0];TY+=n[1]-o[1];moved+=Math.abs(n[0]-o[0])+Math.abs(n[1]-o[1]);draw()}
+  else{const[a,b]=[...pt.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);moved=99;if(pinch)zoom(d/pinch,(a[0]+b[0])/2,(a[1]+b[1])/2);pinch=d}};
+cv.onpointercancel=e=>{pt.delete(e.pointerId);pinch=0};
+cv.onpointerup=e=>{pt.delete(e.pointerId);pinch=0;if(moved>6||!B||pt.size)return;const[x,y]=xy(e),m=mat(S,TX,TY);let best=null,ba=1/0;
+  for(const p of B.parts){if(p.s!==side)continue;const a=map(m,p.box[0],p.box[1]),b=map(m,p.box[2],p.box[3]),g=6;if(x<Math.min(a[0],b[0])-g||x>Math.max(a[0],b[0])+g||y<Math.min(a[1],b[1])-g||y>Math.max(a[1],b[1])+g)continue;const A=Math.abs((a[0]-b[0])*(a[1]-b[1]));if(A<ba){ba=A;best=p}}
+  if(best){const g=groups.find(g=>g.ps.includes(best));if(bom&&!g.inBom)$('onlyBom').checked=false;$('q').value='';pick(g,best)}};
+cv.addEventListener('wheel',e=>{e.preventDefault();if(B)zoom(Math.exp(-e.deltaY*(e.deltaMode?.05:.0015)),...xy(e))},{passive:false});
+
+/* ---------- Controls ---------- */
+$('sT').onclick=()=>{flip('T');show()};$('sB').onclick=()=>{flip('B');show()};
+$('rot').onclick=()=>{rot=(rot+1)%4;fit()};
+$('fit').onclick=()=>{zoomTo=false;fit();show()};
+$('zoomTo').onclick=()=>{zoomTo=!zoomTo;if(zoomTo)aim();else fit();show()};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('ok').onclick=mark;
+$('hideDone').onchange=$('onlyBom').onchange=()=>B&&list();
+$('q').oninput=()=>{if(!B)return;const q=$('q').value.trim().toLowerCase(),p=q&&B.parts.find(p=>p.r.toLowerCase()===q);
+  if(p){const g=groups.find(g=>g.ps.includes(p));if(bom&&!g.inBom)$('onlyBom').checked=false;pick(g,p)}else{const g=q&&groups.find(g=>String(g.n).toLowerCase()===q);g?pick(g):list()}};
+$('reset').onclick=()=>{if(!B)return;const old=[...done];done.clear();saveDone();const g=visible()[0];g?pick(g):show();say('All ticks cleared for the next board.',()=>{done=new Set(old);saveDone();show()})};
+addEventListener('keydown',e=>{if(!B||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input[type=search]'))return;
+  const k=e.key;if(k==='ArrowRight')step(1);else if(k==='ArrowLeft')step(-1);else if(k===' '){if(e.target.matches('input'))return;mark()}else if(k==='f')$('sT').getAttribute('aria-pressed')==='true'?$('sB').click():$('sT').click();else if(k==='r')$('rot').click();else return;e.preventDefault()});
+addEventListener('keyup',e=>{if(e.key===' '&&e.target.matches('button'))e.preventDefault()});
+
+async function open(f){
+  if(!f)return;proj=null;selects();const isBom=/\.(xlsx|csv|tsv|txt|xls)$/i.test(f.name);
+  if(isBom&&!B)return say('Open a PCB file first, then add the BOM.');
+  if(!isBom)$('board').textContent='Reading '+f.name+'…';
+  await new Promise(r=>setTimeout(r,30));
+  try{const buf=await f.arrayBuffer();
+    if(isBom){const rows=await PlaceMap.readBom(buf),have=new Set(B.parts.map(p=>p.r.toLowerCase())),all=rows.flatMap(r=>r.refs),miss=all.filter(r=>!have.has(r.toLowerCase()));
+      if(miss.length===all.length)throw Error('None of the parts in this BOM are on this board.');
+      $('onlyBom').checked=true;load(B,rows,true);say(miss.length?miss.length+' BOM parts are not on this board: '+miss.slice(0,8).join(', ')+(miss.length>8?'…':''):'BOM added. All '+all.length+' parts were found on the board.')}
+    else{const b=PlaceMap.readPcb(buf,f.name);$('q').value='';load(b,null,true);say(b.parts.length+' parts found. '+(b.guess?'No board edge was found, so the outline is a guess.':'Add a BOM to show only the parts you place.'))}
+  }catch(x){console.error(x);if(B)$('board').textContent=B.name+', '+B.parts.length+' parts'+(bom?', BOM added':'');say(x instanceof RangeError||x instanceof TypeError?'This file could not be read. It may be damaged or a format this page does not know.':x.message)}
+}
+
+/* ---------- Project folder: find the board and its BOM ---------- */
+let proj=null;
+const where=f=>f.path||f.webkitRelativePath||f.name;
+function selects(){
+  const fill=(e,a,v,none)=>{e.textContent='';if(none)e.append(new Option('No BOM',''));a.forEach((x,i)=>e.append(new Option(x.name,i)));e.value=v};
+  $('pcbSel').hidden=!proj||proj.pcbs.length<2;$('bomSel').hidden=!proj||!proj.boms.length;
+  if(proj){fill($('pcbSel'),proj.pcbs,proj.p);fill($('bomSel'),proj.boms.map(b=>b.f),proj.b,true)}
+}
+async function openFolder(files){
+  const skip=/(^|\/)(history|__previews|\.git|node_modules|[^/]*-backups)\/|(^|\/)(~\$|_autosave-)|-save\.kicad_pcb$/i,ok=files.filter(f=>!skip.test(where(f))),newest=(a,b)=>b.lastModified-a.lastModified;
+  const pcbs=ok.filter(f=>/\.(pcbdoc|kicad_pcb)$/i.test(f.name)).sort(newest);
+  if(!pcbs.length){$('board').textContent=B?B.name:'No board yet';return say('No .PcbDoc or .kicad_pcb file was found in this folder.')};
+  const sheets=ok.filter(f=>/\.(xlsx|csv)$/i.test(f.name)&&f.size<5e6&&!/pick|place|centroid|cpl|[-_]pos\b|[-_]pos\.|top-pos|bottom-pos/i.test(f.name)).sort((a,b)=>/bom/i.test(b.name)-/bom/i.test(a.name)||newest(a,b)).slice(0,40),read=[];
+  for(const f of sheets){try{read.push({f,rows:await PlaceMap.readBom(await f.arrayBuffer())})}catch{}}
+  proj={pcbs,all:read,boms:[],p:0,b:''};await useBoard(0);
+}
+async function useBoard(i){
+  const P=proj,f=P.pcbs[i];$('board').textContent='Reading '+f.name+'…';await new Promise(r=>setTimeout(r,30));
+  try{const b=PlaceMap.readPcb(await f.arrayBuffer(),f.name),have=new Set(b.parts.map(p=>p.r.toLowerCase()));
+    /* A BOM belongs to this board when most of its parts are on it. */
+    const fit=x=>{const a=x.rows.flatMap(r=>r.refs);return a.filter(r=>have.has(r.toLowerCase())).length/a.length};
+    P.p=i;P.boms=P.all.map(x=>({...x,s:fit(x)})).filter(x=>x.s>.6).sort((a,c)=>Math.round(c.s*20)-Math.round(a.s*20));P.b=P.boms.length?0:'';
+    $('q').value='';$('onlyBom').checked=true;load(b,P.boms[0]?.rows,true);selects();
+    say(b.parts.length+' parts found in '+f.name+'. '+(P.boms[0]?'BOM used: '+P.boms[0].f.name+'.':'No matching BOM was found, so all parts are shown.'))
+  }catch(x){console.error(x);selects();$('board').textContent=B?B.name:'No board yet';say(x instanceof RangeError||x instanceof TypeError?f.name+' could not be read. It may be damaged or a format this page does not know.':x.message)}
+}
+$('dirFile').onchange=e=>{const l=[...e.target.files];e.target.value='';if(l.length)openFolder(l)};
+$('pcbSel').onchange=e=>useBoard(+e.target.value);
+$('bomSel').onchange=e=>{const v=e.target.value;proj.b=v;$('onlyBom').checked=true;load(B,v===''?null:proj.boms[+v].rows,true)};
+/* Chrome refuses the older entry reader on pages opened from disk, so folder handles come first. */
+async function walkHandle(h,out,path='',depth=0){
+  if(h.kind==='file'){try{const f=await h.getFile();f.path=path+h.name;out.push(f)}catch{}return}
+  if(depth>6||/^(history|__previews|\.git|node_modules)$|-backups$/i.test(h.name))return;
+  for await(const x of h.values())await walkHandle(x,out,path+h.name+'/',depth+1)
+}
+async function walk(en,out,depth=0){
+  if(en.isFile)return new Promise(ok=>en.file(f=>{f.path=en.fullPath.slice(1);out.push(f);ok()},ok));
+  if(depth>6||/^(history|__previews|\.git|node_modules)$|-backups$/i.test(en.name))return;
+  const rd=en.createReader();for(;;){const l=await new Promise(ok=>rd.readEntries(ok,()=>ok([])));if(!l.length)break;for(const x of l)await walk(x,out,depth+1)}
+}
+$('pcbFile').onchange=$('bomFile').onchange=e=>{const f=e.target.files[0];open(f);e.target.value=''};
+let dr=0;addEventListener('dragenter',e=>{e.preventDefault();dr++;$('drop').hidden=false});addEventListener('dragover',e=>e.preventDefault());
+addEventListener('dragleave',()=>{if(--dr<=0){dr=0;$('drop').hidden=true}});
+addEventListener('drop',async e=>{e.preventDefault();const dropped=[...e.dataTransfer.files];dr=0;$('drop').hidden=true;
+  const it=[...e.dataTransfer.items].filter(i=>i.kind==='file'),hs=it.map(i=>i.getAsFileSystemHandle?.()),en=it.map(i=>i.webkitGetAsEntry?.()).filter(Boolean);
+  if(en.some(x=>x.isDirectory)){$('board').textContent='Looking in the folder…';const out=[];
+    try{for(const h of await Promise.all(hs))if(h)await walkHandle(h,out)}catch(x){console.warn(x)}
+    if(!out.length)for(const x of en)await walk(x,out);
+    if(!out.length){$('board').textContent=B?B.name:'No board yet';return say('The browser did not allow reading this dropped folder. Use the Open project folder button.')}
+    return openFolder(out)}
+  const fs=dropped.sort((a,b)=>/\.(xlsx|csv|tsv|txt)$/i.test(a.name)-/\.(xlsx|csv|tsv|txt)$/i.test(b.name));for(const f of fs)await open(f)});
+let was=0;const ro=new ResizeObserver(()=>{const w=cv.clientWidth+'x'+cv.clientHeight;if(w!==was){was=w;fit()}else draw()});ro.observe(cv);
+if(document.fonts)document.fonts.ready.then(draw);
+
+(async()=>{
+  const pj=$('proj').textContent.trim();
+  if(pj&&!pj.startsWith('@@')){const bin=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+    return openFolder(pj.split(/\s+/).map(l=>{const[a,t,c]=l.split('|'),path=new TextDecoder().decode(bin(a)).replace(/\\/g,'/'),f=new File([bin(c)],path.split('/').pop(),{lastModified:+t});f.path=path;return f}))}
+  const l=await last();if(l&&l.board){try{return load(l.board,l.bom)}catch(x){console.error(x)}}
+  try{const t=$('sample').textContent.trim(),d=t?JSON.parse(t):location.protocol==='file:'?null:await(await fetch('board.json')).json();load(d.board,d.bom)}
+  catch{$('board').textContent='No board yet';$('start').hidden=false}
+})();
+}
+</script>
+</body>
+</html>
