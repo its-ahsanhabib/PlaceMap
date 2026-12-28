@@ -62,8 +62,11 @@ header h1{font-size:24px;margin-right:4px}
 #layout button{border-color:var(--line);padding:0 11px;gap:7px;display:inline-flex;align-items:center}#layout button[aria-pressed=true]{border-color:var(--ink)}#layout svg{width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}#layout .f{fill:currentColor;stroke:none;opacity:.55}
 @media(max-width:1240px) and (min-width:821px){#layout span{display:none}}
 header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
-#start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#eaf3ee;background:var(--deep)}
+/* With no board open, the start screen takes the whole window in every layout. */
+.app[data-layout]:has(#start:not([hidden])){grid-template:auto minmax(0,1fr)/minmax(0,1fr)!important}.app:has(#start:not([hidden])) .map{display:block!important}.app:has(#start:not([hidden])) :is(aside,#spMain,#layout){display:none!important}
+#start{position:absolute;inset:0;overflow:auto;display:grid;place-content:safe center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#eaf3ee;background:var(--deep)}
 #start h2{font-size:34px}#start p{margin:0;max-width:46ch;color:#b9cfc3}
+#start button{background:none;color:#eaf3ee;border-color:#5fa583}#start button:hover{background:#1e3b2c}
 #start .file{background:var(--hot);color:#111;border-color:var(--hot);font-weight:600}
 #drop{position:absolute;inset:0;background:#08160fe6;color:#fff;display:grid;place-items:center;font-size:24px;text-align:center;padding:20px;border:4px dashed var(--hot);z-index:5}
 #about,#share,#print{max-width:min(520px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px 24px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
@@ -99,7 +102,11 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
     </div></details>
     <button id="netOff" title="Clear the net highlight" hidden></button>
   </div>
-  <div id="start" hidden><h2>Drop your project folder here</h2><p>It finds the board and the BOM by itself. Works with Altium, KiCad, Eagle, Fusion and EasyEDA Standard boards, or with Gerber files plus a pick-and-place file. Your files stay on this computer.</p><label class="file" for="dirFile">Open project folder</label><p>Or open a PCB file or a zip with the button at the top.</p></div>
+  <div id="start" hidden><h2>Drop your project folder here</h2><p>It finds the board and the BOM by itself. Works with Altium, KiCad, Eagle, Fusion and EasyEDA Standard boards, or with Gerber files plus a pick-and-place file. Your files stay on this computer.</p><label class="file" for="dirFile">Open project folder</label><p>Or open a PCB file or a zip with the button at the top.</p>
+  <!-- web -->
+  <button id="startDemo">Show demo</button>
+  <!-- /web -->
+  </div>
   <div id="msg" role="status" hidden><span></span><button hidden>Undo</button></div>
 </main>
 <style>
@@ -1490,12 +1497,13 @@ $('prGo').onclick=async()=>{const b=$('prGo');b.disabled=true;b.textContent='Pre
 addEventListener('afterprint',()=>$('sheet').textContent='');
 $('aboutBtn').onclick=()=>$('about').showModal();
 /* The website has a demo board. The launcher and portable page do not. */
-/* On start, own files opened while the demo is still loading win. */
-async function demo(auto){
+/* Own files opened while the demo is still loading win. The demo is not kept, so the next visit does not open it. */
+async function demo(){
+  opened=false;
   const f='pic_programmer.kicad_pcb',a=await fetch('demo/'+f);if(!a.ok)throw Error('The demo board could not be loaded.');
-  const b=await PlaceMap.readPcb(await a.arrayBuffer(),f);if(auto&&opened)return;proj=pend=null;held=[];selects();$('q').value='';load(b,null);say('This is a demo board. Open your own project with the buttons at the top.')
+  const b=await PlaceMap.readPcb(await a.arrayBuffer(),f);if(opened)return;proj=pend=null;held=[];selects();$('q').value='';load(b,null);say('This is a demo board. Open your own project with the buttons at the top.')
 }
-if($('demoBtn'))$('demoBtn').onclick=()=>{$('about').close();demo().catch(x=>say(x.message))};
+for(const i of['demoBtn','startDemo'])if($(i))$(i).onclick=()=>{$('about').close();demo().catch(x=>{console.warn(x);say('The demo board could not be loaded. Check your internet connection.')})};
 if($('demoBtn')&&location.protocol!=='file:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(x=>console.warn(x));
 let was=0;const ro=new ResizeObserver(()=>{const w=cv.clientWidth+'x'+cv.clientHeight;if(w!==was){was=w;fit()}else draw()});ro.observe(cv);ro.observe(lens);
 if(document.fonts)document.fonts.ready.then(draw);
@@ -1506,8 +1514,7 @@ if(document.fonts)document.fonts.ready.then(draw);
     return openFolder(pj.split(/\s+/).map(l=>{const[a,t,c]=l.split('|'),path=new TextDecoder().decode(bin(a)).replace(/\\/g,'/'),f=new File([bin(c)],path.split('/').pop(),{lastModified:+t});f.path=path;return f}))}
   const sh=$('shared').textContent.trim();if(sh){try{return await openShared(sh)}catch(x){console.error(x);$('board').textContent='No board yet';$('start').hidden=false;return say('The board in this page could not be read. The file may be incomplete.')}}
   const l=await last();if(l&&l.board){try{return load(l.board,l.bom)}catch(x){console.error(x)}}
-  try{if(!$('demoBtn')||location.protocol==='file:')throw 0;await demo(true)}
-  catch{$('board').textContent='No board yet';$('start').hidden=false}
+  $('board').textContent='No board yet';$('start').hidden=false
 })();
 }
 </script>

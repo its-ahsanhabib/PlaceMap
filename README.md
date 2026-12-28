@@ -31,7 +31,8 @@ Everything runs in your browser. Your PCB and BOM never leave your computer.
 In Eagle files, copper areas are shown as
 drawn, without the gaps around other nets.
 
-The website opens with a demo board. After the first visit it also works
+The website opens the board you used last. On the first visit, choose **Show demo**
+to try it with a sample board. After the first visit it also works
 offline, and you can install it as an app from the browser's address bar or menu.
 
 ### Gerber and pick-and-place files

@@ -204,7 +204,9 @@ async function tools(){
 await fetch('/__done',{method:'POST',body:JSON.stringify(results)})})();
 async function site(){
   let p=await open('./');
-  check('website opens the demo board',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));
+  check('the first visit shows the start screen',await until(()=>!p.$('start').hidden)&&p.text('board')==='No board yet',p.text('board'));
+  p.$('layout').querySelector('[data-v=only]').click();const sr=p.$('startDemo').getBoundingClientRect();check('Show demo can be seen in the table layout',sr.height>30&&sr.bottom<800,sr.bottom);p.$('layout').querySelector('[data-v=steps]').click();
+  p.$('startDemo').click();check('Show demo opens the demo board',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));
   check('a part is selected',/^[A-Z]+\d+$/.test(p.text('ref')),p.text('ref'));
   p.$('ok').click();check('ticking a part counts it',/^1 of \d+ placed/.test(p.text('total')),p.text('total'));
   const side=p.$('sT').getAttribute('aria-pressed');p.$(side==='true'?'sB':'sT').click();check('the board turns over',p.$('sT').getAttribute('aria-pressed')!==side);
@@ -212,12 +214,16 @@ async function site(){
   await p.f.contentDocument.fonts.ready;check('the bundled font loads',[...p.f.contentDocument.fonts].some(f=>f.family.includes('Barlow')&&f.status==='loaded'));
   const reg=await Promise.race([navigator.serviceWorker.ready,sleep(15000)]);check('the offline worker starts',reg&&reg.active);
   await fetch('/__down');p.f.remove();p=await open('./');
+  check('the demo is not opened by itself next time',await until(()=>!p.$('start').hidden)&&p.text('board')==='No board yet',p.text('board'));p.$('startDemo').click();
   check('the website works offline',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));
   let page;p.f.contentWindow.URL.createObjectURL=b=>{page=b;return'#'};p.$('shareBtn').click();p.$('shSave').click();await until(()=>page);const h=page?await page.text():'';
   check('the website shares a page offline, fonts included',/id="shared" type="text\/plain">H4sI/.test(h)&&h.includes('data:font/woff2')&&!h.includes('id="demoBtn"'),h.length);p.f.remove();
   await fetch('/__up').catch(()=>{});for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();
   p=await open('PlaceMap_portable.html');
-  check('the portable page shows the start screen',await until(()=>!p.$('start').hidden),p.text('board'));check('the portable page has no website links',!p.$('demoBtn'));p.f.remove();
+  check('the portable page shows the start screen',await until(()=>!p.$('start').hidden),p.text('board'));check('the portable page has no website links',!p.$('demoBtn')&&!p.$('startDemo'));p.f.remove();
+  p=await open('./');await until(()=>!p.$('start').hidden);{const t=new p.f.contentWindow.DataTransfer();t.items.add(new p.f.contentWindow.File([await(await fetch('__small')).arrayBuffer()],'small.kicad_pcb'));p.$('pcbFile').files=t.files;p.$('pcbFile').dispatchEvent(new p.f.contentWindow.Event('change'))}
+  await until(()=>/small.*6 parts/.test(p.text('board')));check('an own board hides Show demo',p.$('start').hidden);p.$('demoBtn').click();await until(()=>/^pic_/.test(p.text('board')));p.f.remove();
+  p=await open('./');check('the next visit opens the last own board, not the demo',await until(()=>/small.*6 parts/.test(p.text('board')))&&p.$('start').hidden,p.text('board'));p.f.remove();
   p=await open('__launcher.html');
   check('the launcher page loads board and BOM',await until(()=>/\d+ parts, BOM added/.test(p.text('board'))),p.text('board'));check('only BOM parts are counted',/of 3 placed/.test(p.text('total')),p.text('total'));
   p.f.remove();
