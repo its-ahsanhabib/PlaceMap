@@ -57,7 +57,7 @@ async function tools(){
   check('the BOM exports',/Designator,Value,Footprint/.test(csv)&&csv.includes('"R1, R3",10k'),csv);
   give('bomFile','small_bom.csv',csv);await until(()=>/BOM added/.test(text('board')));check('an exported BOM loads again',rows().length===4&&/All 5 parts/.test(text('msg')),text('msg'));
   give('bomFile','dnp.csv','Designator,Value,DNP\nR1,10k,\nR2,4k7,DNP\n');await until(()=>/\(2\)/.test(text('dnpl')));check('a DNP column in the BOM counts',/of 1 placed/.test(text('total')),text('total'));
-  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>!/BOM/.test(text('board')));
+  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
 
   /* Find where a part is drawn from its crosshair, select another, then click that spot. */
   const cv=$('cv');cv.setPointerCapture=()=>{};
@@ -186,6 +186,8 @@ def main():
         raise SystemExit("The browser did not finish within 60 seconds.")
     for r in results:
         print("ok  " if r["ok"] else "FAIL", r["name"], "" if r["ok"] else f"(got: {r['got']})")
+        if not r["ok"] and os.environ.get("GITHUB_ACTIONS"):
+            print(f"::error::{r['name']} (got: {r['got']})".replace("\n", " "))
     sys.exit(0 if results and all(r["ok"] for r in results) else 1)
 
 
