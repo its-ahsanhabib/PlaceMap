@@ -14,12 +14,72 @@ DIST = Path(__file__).resolve().parent.parent / "dist"
 BOARD = (DIST / "demo" / "pic_programmer.kicad_pcb").read_bytes()
 BOM = b"Designator,Value,LCSC\n\"C1,C2\",100nF,C14663\nR1,10k,C25804\n"
 
+# Three parts on the bottom, three on top, one of them do-not-place, two nets.
+def small_board():
+    parts = []
+    for i, (ref, value, side, x, y, attr, mpn) in enumerate((
+            ("R1", "10k", "F", 20, 20, "smd", "RC-10K"), ("R2", "4k7", "F", 40, 30, "smd", "RC-4K7"), ("C1", "100nF", "F", 60, 20, "smd dnp", ""),
+            ("R3", "10k", "B", 30, 20, "smd", "RC-10K"), ("R10", "1M", "B", 55, 32, "smd", ""), ("C2", "1uF", "B", 40, 15, "smd", ""))):
+        pads = "".join(f'(pad "{n}" smd rect (at {dx} 0) (size 1.5 2) (layers "{side}.Cu") (net {net}))' for n, dx, net in ((1, -1.5, 1), (2, 1.5, 2)))
+        parts.append(f'(footprint "Lib:0805" (layer "{side}.Cu") (at {x} {y}) (attr {attr}) (property "Reference" "{ref}") (property "Value" "{value}") (property "MPN" "{mpn}") {pads})')
+    return ('(kicad_pcb (net 0 "") (net 1 "GND") (net 2 "/a{slash}b") (gr_rect (start 5 5) (end 75 45) (stroke (width 0.1)) (layer "Edge.Cuts"))'
+            '(segment (start 18.5 20) (end 18.5 40) (width 0.5) (layer "F.Cu") (net 1)) (via (at 18.5 40) (size 1) (drill 0.5) (layers "F.Cu" "B.Cu") (net 1))'
+            '(zone (net 1) (layer "B.Cu") (filled_polygon (layer "B.Cu") (pts (xy 10 36) (xy 70 36) (xy 70 44) (xy 10 44))))' + "".join(parts) + ")").encode()
+
+
 HARNESS = r"""<!DOCTYPE html><body><script>
 const results=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const check=(name,ok,got)=>results.push({name,ok:!!ok,got:String(got??'')});
 async function until(fn){for(let i=0;i<100;i++){try{const v=fn();if(v)return v}catch{}await sleep(100)}return null}
 async function open(url){const f=document.createElement('iframe');f.width=1200;f.height=800;f.src=url;document.body.append(f);
   await new Promise(r=>f.onload=r);const $=i=>f.contentDocument.getElementById(i);return{f,$,text:i=>$(i).textContent}}
+async function tools(){
+  const p=await open('PlaceMap_portable.html'),{$,text}=p,w=p.f.contentWindow,D=p.f.contentDocument;await until(()=>!$('start').hidden);
+  const give=(id,name,data)=>{const t=new w.DataTransfer();t.items.add(new w.File([data],name));$(id).files=t.files;$(id).dispatchEvent(new w.Event('change'))};
+  const frame=()=>new Promise(r=>w.requestAnimationFrame(()=>w.requestAnimationFrame(r)));
+  const set=(e,v)=>{if(e.type==='checkbox')e.checked=v;else e.value=v;e.dispatchEvent(new w.Event('change'))};
+  const find=q=>{$('q').value=q;$('q').dispatchEvent(new w.Event('input'))},rows=()=>[...D.querySelectorAll('#list tbody tr')].map(r=>[...r.cells].map(c=>c.textContent));
+  const option=(box,name)=>[...$(box).querySelectorAll('label')].find(l=>l.textContent===name).firstChild;
+  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/small.*6 parts/.test(text('board')));
+  check('do-not-place parts are hidden and not counted',/of 5 placed/.test(text('total'))&&/\(1\)/.test(text('dnpl')),text('total')+text('dnpl'));
+  set($('hideDnp'),false);check('do-not-place parts can be shown',/of 6 placed/.test(text('total')),text('total'));set($('hideDnp'),true);
+
+  set($('layout'),'right');check('the table lists the groups',rows().length===4,JSON.stringify(rows()));
+  const val=()=>rows().map(r=>r[3]).join();[...D.querySelectorAll('th button')].find(b=>b.textContent==='Value').click();
+  check('values sort by size',val()==='1uF,4k7,10k,1M',val());
+  D.querySelector('tbody tr:nth-child(3) td:nth-child(1) input').click();check('sourced is separate from placed',/^0 of 5/.test(text('total'))&&D.querySelector('tbody tr:nth-child(3) td input').checked,text('total'));
+  D.querySelector('tbody tr:nth-child(3) td:nth-child(2) input').click();check('placed ticks a whole row',/^2 of 5/.test(text('total')),text('total'));
+  set(option('cols','MPN'),true);check('extra fields become columns',D.querySelector('thead').textContent.includes('MPN')&&rows()[2].includes('RC-10K'),JSON.stringify(rows()));
+  set(option('grps','Footprint'),true);check('grouping by footprint',rows().length===1&&rows()[0].includes('5'),JSON.stringify(rows()));set(option('grps','Footprint'),false);
+  set(option('grps','Every part on its own row'),true);check('one row for each part',rows().length===5,rows().length);set(option('grps','Every part on its own row'),false);
+
+  let blob;w.URL.createObjectURL=b=>{blob=b;return'#'};$('csv').click();const csv=await blob.text();
+  check('the BOM exports',/Designator,Value,Footprint/.test(csv)&&csv.includes('"R1, R3",10k'),csv);
+  give('bomFile','small_bom.csv',csv);await until(()=>/BOM added/.test(text('board')));check('an exported BOM loads again',rows().length===4&&/All 5 parts/.test(text('msg')),text('msg'));
+  give('bomFile','dnp.csv','Designator,Value,DNP\nR1,10k,\nR2,4k7,DNP\n');await until(()=>/\(2\)/.test(text('dnpl')));check('a DNP column in the BOM counts',/of 1 placed/.test(text('total')),text('total'));
+  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>!/BOM/.test(text('board')));
+
+  /* Find where a part is drawn from its crosshair, select another, then click that spot. */
+  const cv=$('cv');cv.setPointerCapture=()=>{};
+  const spot=async x0=>{await frame();const r=cv.getBoundingClientRect(),d=cv.width/r.width,W=cv.width-Math.ceil(x0*d),H=cv.height,a=cv.getContext('2d').getImageData(Math.ceil(x0*d),0,W,H).data,X=new Uint32Array(W),Y=new Uint32Array(H);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(a[i]>140&&a[i+1]>120&&a[i+2]<90&&a[i]>=a[i+1]){X[x]++;Y[y]++}}return[x0+X.indexOf(Math.max(...X))/d,Y.indexOf(Math.max(...Y))/d]};
+  const click=([x,y])=>{const r=cv.getBoundingClientRect();for(const t of['pointerdown','pointerup'])cv.dispatchEvent(new w.PointerEvent(t,{pointerId:1,clientX:r.left+x,clientY:r.top+y}))};
+  set($('layout'),'steps');await frame();
+  for(const turns of[0,1,2,3]){
+    for(const[ref,other,both]of[['R2','R1',0],['R10','R3',0],['R2','R1',1],['R10','C2',1]]){
+      $(both?'sTB':'sT').click();find(ref);const bottom=ref==='R10',at=await spot(both&&bottom?cv.clientWidth/2+2:0);
+      if(both&&!bottom)at[0]=Math.min(at[0],cv.clientWidth/2);find(other);click(at);
+      if(text('ref')!==ref||turns===0)check('clicking finds '+ref+(both?' with both sides shown':'')+', turned '+turns*90,text('ref')===ref,text('ref')+' at '+at)}
+    $('rot').click()}
+
+  const menu=D.querySelector('.tools .menu');for(const h of[800,520]){p.f.height=h;await frame();menu.open=true;await sleep(60);const a=menu.lastElementChild.getBoundingClientRect(),m=$('map').getBoundingClientRect();check('the Show menu fits a '+h+' px window',a.height>100&&a.bottom<=m.bottom,a.bottom+' in '+m.bottom);menu.open=false}
+  p.f.height=800;await frame();await sleep(60);
+  $('sT').click();const tr=D.querySelector('[data-show=tracks]');set(tr,true);find('R1');const at=await spot(0);
+  find('R2');const b=await spot(0),mm=(b[0]-at[0])/20;click([at[0]-1.5*mm,at[1]+14*mm]);check('clicking a track highlights its net',!$('netOff').hidden&&/GND/.test(text('netOff')),text('netOff'));
+  $('netOff').click();check('the net highlight clears',$('netOff').hidden);
+  set($('netQ'),'/a/b');check('a net can be found by name',/\/a\/b/.test(text('netOff')),text('netOff'));
+  p.f.remove();localStorage.clear();
+}
 (async()=>{try{
   let p=await open('./');
   check('website opens the demo board',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));
@@ -36,6 +96,8 @@ async function open(url){const f=document.createElement('iframe');f.width=1200;f
   check('the portable page shows the start screen',await until(()=>!p.$('start').hidden),p.text('board'));check('the portable page has no website links',!p.$('demoBtn'));p.f.remove();
   p=await open('__launcher.html');
   check('the launcher page loads board and BOM',await until(()=>/\d+ parts, BOM added/.test(p.text('board'))),p.text('board'));check('only BOM parts are counted',/of 3 placed/.test(p.text('total')),p.text('total'));
+  p.f.remove();localStorage.clear();
+  await tools();
 }catch(e){check('no unexpected error',false,e.stack)}
 await fetch('/__done',{method:'POST',body:JSON.stringify(results)})})();
 </script>"""
@@ -82,6 +144,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send(HARNESS.encode())
         if self.path == "/__launcher.html":
             return self.send(launcher_page())
+        if self.path == "/__small":
+            return self.send(small_board())
         super().do_GET()
 
     def do_POST(self):

@@ -2,7 +2,10 @@
 
 A hand-assembly helper for Altium (`.PcbDoc`) and KiCad (`.kicad_pcb`) boards.
 Pick a part in the list and every place it goes lights up on the board. Step
-through them one by one and tick each one off as you solder it.
+through them one by one and tick each one off as you solder it, or work from a
+full interactive BOM table.
+
+**Open it: <https://itsahsan.me/PlaceMap/>**
 
 Everything runs in your browser. Your PCB and BOM never leave your computer.
 
@@ -38,7 +41,9 @@ whole app in one file.
 |---|---|
 | Tick this part and go to the next | **Placed, go next** or Space |
 | Move without ticking | Left / Right arrow |
+| Move to the next or previous group | Down / Up arrow |
 | Turn the board over | **Top** / **Bottom** or F |
+| Show both sides together | **Both** or B |
 | Rotate the view 90 degrees | **Rotate** or R |
 | Follow the current part | **Zoom to part** |
 | Pan and zoom | Drag and scroll, or pinch |
@@ -48,6 +53,25 @@ whole app in one file.
 The red dot in the close-up is pin 1. PlaceMap finishes one side first and
 always goes to the nearest part next. Ticks are saved in the browser for each
 board, so a different browser, or clearing browser data, starts with no ticks.
+
+## Interactive BOM
+
+Choose a layout at the top: **Step by step**, **Table beside board**, **Table
+below board** or **Table only**. In the table you can:
+
+- Tick **Sourced** and **Placed** separately, for a whole row at once.
+- Click a heading to sort. Values sort by size, so 4k7 comes before 10k.
+- Use **Columns** to choose columns, including extra fields from your KiCad board
+  or BOM, and to change how parts are grouped.
+- Use **Export BOM** to save what the table shows as a `.csv` file.
+
+**Show**, above the board, turns pads, pin 1 marks, silkscreen, references, values,
+tracks and copper zones on or off. Type a net name there to highlight the net, or
+turn on tracks and click a pad or track. Only the top and bottom copper is shown.
+
+**Do-not-place parts** are hidden from the list and crossed out on the board. They
+are found from KiCad's own setting, a `DNP` or `Fitted` column in the BOM, or
+`DNP` / `DNI` / `DNF` in the value. Altium variants are not read yet.
 
 ## BOM format
 
