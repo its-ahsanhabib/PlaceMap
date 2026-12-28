@@ -89,8 +89,10 @@ board, so a different browser, or clearing browser data, starts with no ticks.
 
 ## Interactive BOM
 
-Choose a layout at the top: **Step by step**, **Table beside board**, **Table
-below board** or **Table only**. In the table you can:
+Choose a layout with the four buttons at the top: **Steps** (one part at a time),
+**Beside** or **Below** (table next to or under the board) or **Table** (table only). Drag the border between two panels to resize them,
+and double-click it to reset. Drag the line under the close-up to make the close-up
+bigger. Each layout keeps its own sizes. In the table you can:
 
 - Tick **Sourced** and **Placed** separately, for a whole row at once.
 - Click a heading to sort. Values sort by size, so 4k7 comes before 10k.

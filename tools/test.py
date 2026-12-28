@@ -90,13 +90,14 @@ async function tools(){
   const give=(id,name,data)=>{const t=new w.DataTransfer();t.items.add(new w.File([data],name));$(id).files=t.files;$(id).dispatchEvent(new w.Event('change'))};
   const frame=()=>new Promise(r=>w.requestAnimationFrame(()=>w.requestAnimationFrame(r)));
   const set=(e,v)=>{if(e.type==='checkbox')e.checked=v;else e.value=v;e.dispatchEvent(new w.Event('change'))};
+  const lay=v=>$('layout').querySelector('[data-v='+v+']').click();
   const find=q=>{$('q').value=q;$('q').dispatchEvent(new w.Event('input'))},rows=()=>[...D.querySelectorAll('#list tbody tr')].map(r=>[...r.cells].map(c=>c.textContent));
   const option=(box,name)=>[...$(box).querySelectorAll('label')].find(l=>l.textContent===name).firstChild;
   give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/small.*6 parts/.test(text('board')));
   check('do-not-place parts are hidden and not counted',/of 5 placed/.test(text('total'))&&/\(1\)/.test(text('dnpl')),text('total')+text('dnpl'));
   set($('hideDnp'),false);check('do-not-place parts can be shown',/of 6 placed/.test(text('total')),text('total'));set($('hideDnp'),true);
 
-  set($('layout'),'right');check('the table lists the groups',rows().length===4,JSON.stringify(rows()));
+  lay('right');check('the pressed layout button follows',$('layout').querySelector('[aria-pressed=true]').dataset.v==='right'&&$('layout').querySelectorAll('[aria-pressed=true]').length===1);check('the table lists the groups',rows().length===4,JSON.stringify(rows()));
   const val=()=>rows().map(r=>r[3]).join();[...D.querySelectorAll('th button')].find(b=>b.textContent==='Value').click();
   check('values sort by size',val()==='1uF,4k7,10k,1M',val());
   D.querySelector('tbody tr:nth-child(3) td:nth-child(1) input').click();check('sourced is separate from placed',/^0 of 5/.test(text('total'))&&D.querySelector('tbody tr:nth-child(3) td input').checked,text('total'));
@@ -112,7 +113,7 @@ async function tools(){
   find('C2');$('flag').click();$('note').value='wrong polarity';$('note').dispatchEvent(new w.Event('input'));$('note').dispatchEvent(new w.Event('change'));find('');
   check('a problem and a note are listed',/\(1\)/.test(text('probl'))&&rows().some(r=>r.includes('C2: problem, wrong polarity')),JSON.stringify(rows()));
   set($('onlyProb'),true);check('only problems can be shown',rows().length===1,rows().length);set($('onlyProb'),false);
-  for(const v of['steps','right']){set($('layout'),v);p.f.height=700;await frame();const l=$('list').getBoundingClientRect(),n=Math.min(l.bottom,700)-l.top;check('the list stays usable in a 700 px window: '+v,n>=150,n+' px')}p.f.height=800;
+  for(const v of['steps','right']){lay(v);p.f.height=700;await frame();const l=$('list').getBoundingClientRect(),n=Math.min(l.bottom,700)-l.top;check('the list stays usable in a 700 px window: '+v,n>=150,n+' px')}p.f.height=800;
   $('timer').click();await sleep(1200);$('timer').click();const timed=text('timer');check('the timer counts and pauses',/^Resume 0:00:0[1-9]/.test(timed),timed);
   set($('unit'),'0');check('each board keeps its own ticks and flags',/^2 of 5/.test(text('total'))&&rows().some(r=>r.includes('C2: wrong polarity'))&&text('timer')==='Start timer',text('total')+JSON.stringify(rows()));
   set($('unit'),'del');check('a board can be removed',$('unit').length===2);$('msg').lastElementChild.click();check('removing a board can be undone',$('unit').length===4);
@@ -175,7 +176,7 @@ async function tools(){
   const spot=async x0=>{await frame();const r=cv.getBoundingClientRect(),d=cv.width/r.width,W=cv.width-Math.ceil(x0*d),H=cv.height,a=cv.getContext('2d').getImageData(Math.ceil(x0*d),0,W,H).data,X=new Uint32Array(W),Y=new Uint32Array(H);
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(a[i]>140&&a[i+1]>120&&a[i+2]<90&&a[i]>=a[i+1]){X[x]++;Y[y]++}}return[x0+X.indexOf(Math.max(...X))/d,Y.indexOf(Math.max(...Y))/d]};
   const click=([x,y])=>{const r=cv.getBoundingClientRect();for(const t of['pointerdown','pointerup'])cv.dispatchEvent(new w.PointerEvent(t,{pointerId:1,clientX:r.left+x,clientY:r.top+y}))};
-  set($('layout'),'steps');await frame();
+  lay('steps');await frame();
   for(const turns of[0,1,2,3]){
     for(const[ref,other,both]of[['R2','R1',0],['R10','R3',0],['R2','R1',1],['R10','C2',1]]){
       $(both?'sTB':'sT').click();find(ref);const bottom=ref==='R10',at=await spot(both&&bottom?cv.clientWidth/2+2:0);
@@ -187,6 +188,12 @@ async function tools(){
   p.f.height=800;await frame();await sleep(60);
   $('sT').click();const tr=D.querySelector('[data-show=tracks]');set(tr,true);find('R1');const at=await spot(0);
   find('R2');const b=await spot(0),mm=(b[0]-at[0])/20;click([at[0]-1.5*mm,at[1]+14*mm]);check('clicking a track highlights its net',!$('netOff').hidden&&/GND/.test(text('netOff')),text('netOff'));
+  /* Drag each border and check that its panel follows, is remembered, and goes back. */
+  const box=q=>D.querySelector(q).getBoundingClientRect(),drag=(id,dx,dy)=>{const e=$(id),r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;for(const[t,a,b]of[['pointerdown',0,0],['pointermove',dx,dy],['pointerup',dx,dy]])e.dispatchEvent(new w.PointerEvent(t,{pointerId:1,clientX:x+a,clientY:y+b,bubbles:true}))};
+  for(const[v,id,q,k,dx,dy,by]of[['steps','spMain','aside','width',-90,0,90],['steps','spLens','#lens','height',0,40,40],['right','spMain','aside','width',60,0,-60],['below','spMain','aside','height',0,-50,50],['below','spLeft','.now','width',70,0,70],['only','spLeft','.now','width',-50,0,-50],['only','spLens','#lens','height',0,30,30]]){
+    lay(v);await frame();const a=box(q)[k];drag(id,dx,dy);await frame();const b=box(q)[k];lay(v==='steps'?'only':'steps');lay(v);await frame();const c=box(q)[k];$(id).dispatchEvent(new w.MouseEvent('dblclick'));await frame();
+    check('dragging '+id+' resizes its panel: '+v,Math.abs(b-a-by)<2&&Math.abs(c-b)<1&&Math.abs(box(q)[k]-a)<1,[a,b,c,box(q)[k]].join(' '))}
+  lay('steps');drag('spMain',-5000,0);await frame();check('the board never disappears',box('#map').width>=239,box('#map').width);$('spMain').dispatchEvent(new w.MouseEvent('dblclick'));
   $('netOff').click();check('the net highlight clears',$('netOff').hidden);
   set($('netQ'),'/a/b');check('a net can be found by name',/\/a\/b/.test(text('netOff')),text('netOff'));
   p.f.remove();localStorage.clear();

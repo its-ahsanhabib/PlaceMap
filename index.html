@@ -38,11 +38,11 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 </head>
 <body>
 <style>
-.app{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 390px}
-header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}
+.app{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) clamp(300px,var(--side,390px),calc(100% - 240px))}
+header{grid-area:1/1/2/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}
 header h1{font-size:24px;margin-right:4px}
 #board{color:var(--soft);flex:1 1 120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.map{position:relative;background:var(--deep);overflow:hidden}
+.map{grid-area:2/1;position:relative;background:var(--deep);overflow:hidden}
 .map>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .tools{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;right:10px;pointer-events:none}
 .tools>*{pointer-events:auto}
@@ -59,6 +59,8 @@ header h1{font-size:24px;margin-right:4px}
 .tools .menu summary{background:#13281d;color:#eaf3ee;border-color:#335343}.tools #netOff{background:#0d5c75;border-color:#3fd8ff;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 #msg{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);background:#eaf3ee;color:#08160f;padding:8px 8px 8px 14px;border-radius:6px;display:flex;gap:10px;align-items:center}
 #msg button{color:#08160f;background:#fff;border-color:#9db3a7}
+#layout button{border-color:var(--line);padding:0 11px;gap:7px;display:inline-flex;align-items:center}#layout button[aria-pressed=true]{border-color:var(--ink)}#layout svg{width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}#layout .f{fill:currentColor;stroke:none;opacity:.55}
+@media(max-width:1240px) and (min-width:821px){#layout span{display:none}}
 header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 #start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#eaf3ee;background:var(--deep)}
 #start h2{font-size:34px}#start p{margin:0;max-width:46ch;color:#b9cfc3}
@@ -74,7 +76,7 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
 <header>
   <h1>PlaceMap</h1><span id="board">Loading board…</span>
   <select id="pcbSel" aria-label="Board in this project" hidden></select><select id="bomSel" aria-label="BOM in this project" hidden></select>
-  <select id="layout" aria-label="Layout"><option value="steps">Step by step</option><option value="right">Table beside board</option><option value="below">Table below board</option><option value="only">Table only</option></select>
+  <div class="seg" id="layout" role="group" aria-label="Layout"><button data-v="steps" title="Step by step" aria-label="Step by step"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M13 1v14"/><path class="f" d="M2 2h10v12H2z"/></svg><span>Steps</span></button><button data-v="right" title="Table beside board" aria-label="Table beside board"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M9 1v14M11 5h6M11 8h6M11 11h6"/><path class="f" d="M2 2h6v12H2z"/></svg><span>Beside</span></button><button data-v="below" title="Table below board" aria-label="Table below board"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M1 8h18M3 10.5h14M3 13h14"/><path class="f" d="M2 2h16v5H2z"/></svg><span>Below</span></button><button data-v="only" title="Table only" aria-label="Table only"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M3 5h14M3 8h14M3 11h14"/></svg><span>Table</span></button></div>
   <label class="file dir">Open project folder<input type="file" id="dirFile" webkitdirectory multiple></label>
   <label class="file">Open PCB file<input type="file" id="pcbFile" multiple accept=".pcbdoc,.kicad_pcb,.PcbDoc,.brd,.fbrd,.json,.zip,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.drd,.xln,.txt,.csv,.xlsx,.pos,.mnt,.mnb"></label>
   <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt,.pos,.mnt,.mnb"></label>
@@ -101,9 +103,16 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
   <div id="msg" role="status" hidden><span></span><button hidden>Undo</button></div>
 </main>
 <style>
-aside{display:grid;grid-template-rows:auto auto minmax(150px,1fr);overflow-y:auto;border-left:1px solid var(--line)}
-.now{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;padding:10px 14px;border-bottom:1px solid var(--line)}
-.now canvas{width:150px;height:150px;background:var(--deep);border-radius:6px}
+/* Borders between panels that can be dragged. */
+.split{position:relative;z-index:3;touch-action:none;outline:0}.split::after{content:"";position:absolute;background:var(--go);opacity:0;transition:opacity .12s}
+.split:hover::after,.split:focus-visible::after,.split.on::after{opacity:1}
+#spMain{grid-area:2/2;justify-self:start;width:11px;margin-left:-6px;cursor:col-resize}#spMain::after,#spLeft::after{inset:0 4px}
+#spLeft{display:none;grid-area:1/2/3/3;justify-self:start;width:11px;margin-left:-6px;cursor:col-resize}
+#spLens{position:absolute;left:0;right:0;bottom:-6px;height:11px;cursor:row-resize}#spLens::after{inset:4px 0}
+@media(pointer:coarse){#spMain,#spLeft{width:21px;margin-left:-11px}#spMain::after,#spLeft::after{inset:0 9px}#spLens{height:21px;bottom:-11px}#spLens::after{inset:9px 0}}
+aside{grid-area:2/2;display:grid;grid-template-rows:auto auto minmax(150px,1fr);overflow-y:auto;border-left:1px solid var(--line)}
+.now{position:relative;display:grid;grid-template-columns:min(var(--lens,150px),60%) minmax(0,1fr);gap:8px 12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.now canvas{width:100%;aspect-ratio:1;background:var(--deep);border-radius:6px}
 .ref{font-size:44px;font-weight:700}
 .now p{margin:2px 0;font-size:15px;overflow-wrap:anywhere}.now .s{color:var(--soft)}
 #lcsc{min-height:44px;padding:2px 10px;margin:4px 0;gap:8px;justify-content:flex-start;max-width:100%}#lcsc small{font-size:14px;color:var(--soft)}#lcsc b{font-size:21px;font-weight:600;overflow-wrap:anywhere;text-align:left}#lcsc:disabled{opacity:1;border-style:dashed}
@@ -133,17 +142,20 @@ aside{display:grid;grid-template-rows:auto auto minmax(150px,1fr);overflow-y:aut
 #bands{grid-column:1/-1;font-size:14px;color:var(--soft)}#bands span{display:inline-flex;vertical-align:middle;gap:5px;padding:0 9px;margin-right:6px;height:20px;border-radius:5px;background:#e6cfa1;border:1px solid #a68f5f}#bands i{width:6px;height:18px}
 #unit{min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);flex:1 1 104px;width:104px;max-width:220px}#timer{padding:0 10px;font-variant-numeric:tabular-nums}
 #mount{min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
-@media(min-width:821px) and (max-height:860px){.app[data-layout=steps] .now,.app[data-layout=right] .now{grid-template-columns:112px minmax(0,1fr)}.app[data-layout=steps] .now>canvas,.app[data-layout=right] .now>canvas{width:112px;height:112px}.ref{font-size:34px}.flt{padding:8px 14px;gap:6px}#lcsc:disabled,#pin{display:none}.flt label{min-height:28px}}
+@media(min-width:821px) and (max-height:860px){.app[data-layout=steps] .now,.app[data-layout=right] .now{grid-template-columns:min(var(--lens,112px),60%) minmax(0,1fr)}.ref{font-size:34px}.flt{padding:8px 14px;gap:6px}#lcsc:disabled,#pin{display:none}.flt label{min-height:28px}}
 /* Table layouts: the parts panel gets wider and its list becomes a table. */
 #colMenu{display:none}.app:not([data-layout=steps]) #colMenu{display:block}
-.app[data-layout=right]{grid-template-columns:minmax(0,1fr) minmax(460px,52%)}
-.app[data-layout=below]{grid-template:auto minmax(0,1fr) minmax(260px,46%)/minmax(0,1fr)}
+.app[data-layout=right]{grid-template-columns:minmax(0,1fr) clamp(340px,var(--side,max(460px,52%)),calc(100% - 240px))}
+.app[data-layout=below]{grid-template:auto minmax(0,1fr) clamp(180px,var(--side,max(260px,46%)),calc(100% - 240px))/minmax(0,1fr)}
+.app[data-layout=below] aside{grid-area:3/1}.app[data-layout=only] aside{grid-area:2/1}.app[data-layout=only] #spMain{display:none}.app[data-layout=below] #spLeft,.app[data-layout=only] #spLeft{display:block}
+.app[data-layout=below] #spMain{grid-area:3/1;justify-self:stretch;align-self:start;width:auto;height:11px;margin:-6px 0 0;cursor:row-resize}.app[data-layout=below] #spMain::after{inset:4px 0}
+.app[data-layout=below] .now,.app[data-layout=only] .now{grid-area:1/1}.app[data-layout=below] .flt,.app[data-layout=only] .flt{grid-area:2/1}
 .app[data-layout=only]{grid-template-columns:minmax(0,1fr)}.app[data-layout=only] .map{display:none}
-.app[data-layout=below] aside,.app[data-layout=only] aside{grid-template:auto minmax(0,1fr)/390px minmax(0,1fr);border-left:0;border-top:1px solid var(--line)}
+.app[data-layout=below] aside,.app[data-layout=only] aside{grid-template:auto minmax(0,1fr)/clamp(280px,var(--left,390px),60%) minmax(0,1fr);border-left:0;border-top:1px solid var(--line)}
 .app[data-layout=below] #list,.app[data-layout=only] #list{grid-area:1/2/3/3;border-left:1px solid var(--line)}
 .app[data-layout=below] .flt,.app[data-layout=only] .flt{align-content:start;border-bottom:0;overflow-y:auto}
 .app[data-layout=below] #colMenu,.app[data-layout=only] #colMenu{flex:1 1 100%}.app[data-layout=below] #colMenu>div,.app[data-layout=only] #colMenu>div{position:static;width:auto;margin-top:4px;box-shadow:none}
-.app[data-layout=below] .now{grid-template-columns:96px minmax(0,1fr);padding-block:8px}.app[data-layout=below] .now canvas{width:96px;height:96px}.app[data-layout=below] .ref{font-size:32px}
+.app[data-layout=below] .now{grid-template-columns:min(var(--lens,96px),60%) minmax(0,1fr);padding-block:8px}.app[data-layout=below] .ref{font-size:32px}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th{position:sticky;top:0;z-index:1;background:var(--field);text-align:left;white-space:nowrap;box-shadow:inset 0 -1px var(--line);padding:0}
 th button{all:unset;box-sizing:border-box;cursor:pointer;min-height:40px;width:100%;padding:0 10px;display:flex;align-items:center;gap:6px;font-weight:600}
@@ -154,8 +166,8 @@ td input,td.tick input{width:20px;height:20px;accent-color:var(--go);cursor:poin
 tbody tr{cursor:pointer}tbody tr:hover{background:var(--field)}tbody tr.on{background:var(--sel)}tbody tr.all td:not(.tick){color:var(--soft)}
 td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button:focus-visible{outline:2px solid #ff4fa8}td.r .ok{color:var(--go);text-decoration:line-through}td.r .cur{background:var(--hot);color:#111;font-weight:600}
 .np{font-size:13px;font-weight:600;color:light-dark(#a3261b,#ff9d92)}
-@media(max-width:820px){.app[data-layout]{grid-template:auto minmax(0,44%) minmax(0,1fr)/minmax(0,1fr)}.app[data-layout=only]{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}.app[data-layout] aside{display:block;overflow:auto}.app[data-layout] #list{border-left:0}.app:not([data-layout=steps]) #list{overflow-x:auto}.app[data-layout] .flt{overflow:visible}.app:not([data-layout=steps]) #colMenu{flex:1 1 100%}.app #colMenu>div{position:static;width:auto;margin-top:4px;box-shadow:none}.app{grid-template:auto minmax(0,44%) minmax(0,1fr)/minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line);display:block;overflow-y:auto}#list{overflow:visible}.now{position:sticky;top:0;background:var(--bg);z-index:2;grid-template-columns:96px minmax(0,1fr);padding:8px 14px;gap:8px 12px}.now canvas{width:96px;height:96px}.ref{font-size:34px}header h1{font-size:20px}header{padding:6px 12px}.file{padding:0 10px}}
-@media(max-width:480px){header .dir{display:none}#board{order:3;flex-basis:100%;font-size:14px}header h1{flex:1}.tools button{padding:0 10px;font-size:15px}}
+@media(max-width:820px){.app[data-layout]{grid-template:auto clamp(110px,var(--map,44%),60%) minmax(0,1fr)/minmax(0,1fr)}.app[data-layout] aside{grid-area:3/1}.app[data-layout=only] aside{grid-area:2/1}.app[data-layout] #spLeft{display:none}.app:not([data-layout=only]) #spMain{grid-area:3/1;justify-self:stretch;align-self:start;width:auto;height:21px;margin:-11px 0 0;cursor:row-resize}.app:not([data-layout=only]) #spMain::after{inset:9px 0}.app[data-layout=only]{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}.app[data-layout] aside{display:block;overflow:auto}.app[data-layout] #list{border-left:0}.app:not([data-layout=steps]) #list{overflow-x:auto}.app[data-layout] .flt{overflow:visible}.app:not([data-layout=steps]) #colMenu{flex:1 1 100%}.app #colMenu>div{position:static;width:auto;margin-top:4px;box-shadow:none}aside{border-left:0;border-top:1px solid var(--line);display:block;overflow-y:auto}#list{overflow:visible}.now{position:sticky;top:0;background:var(--bg);z-index:2;padding:8px 14px;gap:8px 12px}.app[data-layout] .now{grid-template-columns:min(var(--lens,96px),60%) minmax(0,1fr)}.ref{font-size:34px}header h1{font-size:20px}header{padding:6px 12px}.file{padding:0 10px}}
+@media(max-width:480px){#layout{order:4;flex:1 1 100%}#layout button{flex:1;justify-content:center;padding:0 4px}header .dir{display:none}#board{order:3;flex-basis:100%;font-size:14px}header h1{flex:1 0 auto}.tools button{padding:0 10px;font-size:15px}}
 </style>
 <aside>
   <section class="now">
@@ -164,6 +176,7 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
     <div id="bands" hidden></div>
     <div class="act"><button disabled id="prev" title="Left arrow">Previous</button><button disabled id="next" title="Right arrow">Next</button><button disabled id="ok" class="go" title="Space">Placed, go next</button></div>
     <div class="act mem"><button disabled id="flag" title="P" aria-pressed="false">Problem</button><input type="text" id="note" disabled maxlength="300" placeholder="Note for this part" aria-label="Note for this part"></div>
+    <div class="split" id="spLens" role="separator" tabindex="0" aria-label="Size of the close-up" title="Drag to resize. Double-click to reset."></div>
   </section>
   <section class="flt">
     <input type="search" id="q" placeholder="Search value, C12, LCSC number" aria-label="Search parts">
@@ -172,7 +185,9 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
       <details class="menu" id="colMenu"><summary>Columns</summary><div><h3>Show columns</h3><div id="cols"></div><h3>Group parts by</h3><p id="grpNote"></p><div id="grps"></div></div></details></div>
   </section>
   <section id="list"></section>
+  <div class="split" id="spLeft" role="separator" tabindex="0" aria-label="Width of the controls" title="Drag to resize. Double-click to reset."></div>
 </aside>
+<div class="split" id="spMain" role="separator" tabindex="0" aria-label="Size of the parts panel" title="Drag to resize. Double-click to reset."></div>
 </div>
 <dialog id="about" aria-labelledby="aboutT">
   <h2 id="aboutT">PlaceMap</h2>
@@ -1275,8 +1290,28 @@ $('sT').onclick=()=>look('T',false);$('sB').onclick=()=>look('B',false);$('sTB')
 for(const c of document.querySelectorAll('[data-show]')){c.checked=prefs[c.dataset.show];c.onchange=()=>{prefs[c.dataset.show]=c.checked;savePrefs();draw()}}
 $('netQ').onchange=()=>{const v=$('netQ').value.trim().toLowerCase(),n=v?B.nets.findIndex(x=>x.toLowerCase()===v):-1;setNet(n);if(v&&n<0)say('There is no net called '+$('netQ').value.trim()+'.')};
 $('netOff').onclick=()=>{$('netQ').value='';setNet(-1)};
-function layout(v){prefs.layout=['steps','right','below','only'].includes(v)?v:'steps';$('layout').value=prefs.layout;document.querySelector('.app').dataset.layout=prefs.layout}
-layout(prefs.layout);$('layout').onchange=e=>{layout(e.target.value);savePrefs();if(B)show();e.target.blur()};
+/* Panel sizes, kept for each layout and separately for narrow screens. Shares are in %, the close-up and the controls in px. */
+const app=document.querySelector('.app'),narrow=matchMedia('(max-width:820px)'),sizeKey=()=>prefs.layout+(narrow.matches?'-narrow':'');
+function sizes(){const s=prefs.sizes?.[sizeKey()]||{};for(const[k,u]of[['side','%'],['map','%'],['lens','px'],['left','px']])k in s?app.style.setProperty('--'+k,s[k]+u):app.style.removeProperty('--'+k);
+  $('spMain').setAttribute('aria-orientation',narrow.matches||prefs.layout==='below'?'horizontal':'vertical');$('spLens').setAttribute('aria-orientation','horizontal');$('spLeft').setAttribute('aria-orientation','vertical')}
+function resize(k,v){const all=prefs.sizes={...prefs.sizes},s=all[sizeKey()]={...all[sizeKey()]};v==null?delete s[k]:s[k]=Math.round(v*10)/10;sizes()}
+narrow.addEventListener('change',sizes);
+{const lim=(v,a,b)=>Math.max(a,Math.min(b,v)),R=e=>e.getBoundingClientRect(),aside=document.querySelector('aside'),now=document.querySelector('.now');
+  /* For each border: which size it sets, the size now, and the size for the pointer moved by dx, dy. */
+  const kinds={
+    spMain:()=>{const a=R(app),p=R(aside),m=R($('map'));if(narrow.matches){const h=m.height;return['map',(dx,dy)=>lim(h+dy,110,a.height*.6)/a.height*100]}
+      if(prefs.layout==='below'){const h=p.height;return['side',(dx,dy)=>lim(h-dy,180,a.height-240)/a.height*100]}
+      const w=p.width;return['side',dx=>lim(w-dx,prefs.layout==='right'?340:300,a.width-240)/a.width*100]},
+    spLeft:()=>{const a=R(aside),w=R(now).width;return['left',dx=>lim(w+dx,280,a.width*.6)]},
+    /* The controls under the close-up keep some room where they cannot push the page down. */
+    spLens:()=>{const h=R(lens).height,free=!narrow.matches&&(prefs.layout==='below'||prefs.layout==='only')?h+R(document.querySelector('.flt')).height-90:R(aside).height*.6,most=Math.max(64,Math.min(480,(R(now).width-28)*.6,free));return['lens',(dx,dy)=>lim(h+dy,64,most)]}};
+  for(const id in kinds){const e=$(id);let go=null;
+    e.onpointerdown=v=>{if(v.button)return;v.preventDefault();e.focus({focusVisible:false});try{e.setPointerCapture(v.pointerId)}catch{}const[k,f]=kinds[id](),x=v.clientX,y=v.clientY;e.classList.add('on');go=q=>resize(k,f(q.clientX-x,q.clientY-y))};
+    e.onpointermove=v=>{if(go)go(v)};e.onpointerup=e.onpointercancel=e.onlostpointercapture=()=>{if(!go)return;go=null;e.classList.remove('on');savePrefs();e.blur()};
+    e.ondblclick=()=>{resize(kinds[id]()[0],null);savePrefs()};
+    e.onkeydown=v=>{const d={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[v.key];if(!d)return;v.preventDefault();v.stopPropagation();const[k,f]=kinds[id]();resize(k,f(...d));savePrefs()}}}
+function layout(v){prefs.layout=['steps','right','below','only'].includes(v)?v:'steps';for(const b of $('layout').children)b.setAttribute('aria-pressed',b.dataset.v===prefs.layout);app.dataset.layout=prefs.layout;sizes()}
+layout(prefs.layout);$('layout').onclick=e=>{const b=e.target.closest('button');if(!b)return;layout(b.dataset.v);savePrefs();if(B)show();b.blur()};
 $('hideDnp').onchange=$('mount').onchange=regroup;
 $('more').addEventListener('click',e=>{if(e.target.matches('button'))$('more').open=false});
 /* Keep an open menu inside the map or the window; it scrolls when it is taller. */
@@ -1462,7 +1497,7 @@ async function demo(auto){
 }
 if($('demoBtn'))$('demoBtn').onclick=()=>{$('about').close();demo().catch(x=>say(x.message))};
 if($('demoBtn')&&location.protocol!=='file:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(x=>console.warn(x));
-let was=0;const ro=new ResizeObserver(()=>{const w=cv.clientWidth+'x'+cv.clientHeight;if(w!==was){was=w;fit()}else draw()});ro.observe(cv);
+let was=0;const ro=new ResizeObserver(()=>{const w=cv.clientWidth+'x'+cv.clientHeight;if(w!==was){was=w;fit()}else draw()});ro.observe(cv);ro.observe(lens);
 if(document.fonts)document.fonts.ready.then(draw);
 
 (async()=>{
