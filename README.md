@@ -48,7 +48,9 @@ whole app in one file.
 | Follow the current part | **Zoom to part** |
 | Pan and zoom | Drag and scroll, or pinch |
 | Find a part | Search a value (`10k`), designator (`C12`) or LCSC number (`C1691`) |
-| Clear ticks for the next PCB | **Start a new board** |
+| Mark a problem, such as a missing or damaged part | **Problem** or P |
+| Start the next PCB of a batch | Board list > **Add a board** |
+| Remove the ticks of this board | **More > Clear ticks** |
 
 The red dot in the close-up is pin 1. PlaceMap finishes one side first and
 always goes to the nearest part next. Ticks are saved in the browser for each
@@ -63,7 +65,7 @@ below board** or **Table only**. In the table you can:
 - Click a heading to sort. Values sort by size, so 4k7 comes before 10k.
 - Use **Columns** to choose columns, including extra fields from your KiCad board
   or BOM, and to change how parts are grouped.
-- Use **Export BOM** to save what the table shows as a `.csv` file.
+- Use **More > Export BOM** to save what the table shows as a `.csv` file.
 
 Pick **SMD only** or **Through-hole only** above the list to do one kind first.
 
@@ -74,6 +76,21 @@ turn on tracks and click a pad or track. Only the top and bottom copper is shown
 **Do-not-place parts** are hidden from the list and crossed out on the board. They
 are found from KiCad's own setting, a `DNP` or `Fitted` column in the BOM, or
 `DNP` / `DNI` / `DNF` in the value. Altium variants are not read yet.
+
+## Building several boards
+
+The board list next to **Start timer** holds a batch. Each board has its own ticks,
+problem flags and build time. Notes and **Sourced** ticks are shared by all boards.
+**Problems and notes** shows only the parts you marked.
+
+For through-hole resistors, the colour bands are shown for 5 % (four bands) and
+1 % (five bands).
+
+## Printing
+
+**More > Print** makes an assembly sheet with both sides of the board and the parts list,
+with boxes to tick by hand. It can add a picture for every row. It uses the filters
+and order you have on screen.
 
 ## Sharing and moving between devices
 

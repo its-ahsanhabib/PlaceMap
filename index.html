@@ -64,10 +64,10 @@ header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var
 #start h2{font-size:34px}#start p{margin:0;max-width:46ch;color:#b9cfc3}
 #start .file{background:var(--hot);color:#111;border-color:var(--hot);font-weight:600}
 #drop{position:absolute;inset:0;background:#08160fe6;color:#fff;display:grid;place-items:center;font-size:24px;text-align:center;padding:20px;border:4px dashed var(--hot);z-index:5}
-#about,#share{max-width:min(520px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px 24px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#about,#share,#print{max-width:min(520px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px 24px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:#08160fb0}
 dialog h2{font-size:28px}dialog h3{margin:18px 0 4px;font-size:16px}dialog p{margin:6px 0}
-#share label.tick{display:flex;gap:8px;align-items:center;min-height:34px;cursor:pointer}#share label.tick input{width:18px;height:18px;accent-color:var(--go)}#about a{color:var(--go)}
+dialog label.tick{display:flex;gap:8px;align-items:center;min-height:34px;cursor:pointer}dialog label.tick input{width:18px;height:18px;accent-color:var(--go)}#about a{color:var(--go)}
 dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{color:inherit;text-decoration:none}
 </style>
 <div class="app" data-layout="steps">
@@ -101,8 +101,8 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
   <div id="msg" role="status" hidden><span></span><button hidden>Undo</button></div>
 </main>
 <style>
-aside{display:grid;grid-template-rows:auto auto minmax(0,1fr);border-left:1px solid var(--line)}
-.now{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+aside{display:grid;grid-template-rows:auto auto minmax(150px,1fr);overflow-y:auto;border-left:1px solid var(--line)}
+.now{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .now canvas{width:150px;height:150px;background:var(--deep);border-radius:6px}
 .ref{font-size:44px;font-weight:700}
 .now p{margin:2px 0;font-size:15px;overflow-wrap:anywhere}.now .s{color:var(--soft)}
@@ -127,7 +127,13 @@ aside{display:grid;grid-template-rows:auto auto minmax(0,1fr);border-left:1px so
 .chips .ok{color:var(--go);text-decoration:line-through}
 .chips .cur{background:var(--hot);color:#111;border-color:#111}
 .none{padding:20px 14px;color:var(--soft)}
-.flt .btns{gap:8px}#mount{min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.flt .btns{gap:8px}#more>div{left:auto;right:0;width:180px}#more>div button{width:100%;margin-top:4px}.menu#more>div{padding:6px 10px 10px}
+.act.mem{grid-template-columns:auto minmax(0,1fr)}#note{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--field);width:100%}
+#flag[aria-pressed=true]{background:#ff9a3c;color:#1d0f00;border-color:#ff9a3c}.chips .bad,td.r .bad{box-shadow:inset 0 -3px #ff9a3c}
+#bands{grid-column:1/-1;font-size:14px;color:var(--soft)}#bands span{display:inline-flex;vertical-align:middle;gap:5px;padding:0 9px;margin-right:6px;height:20px;border-radius:5px;background:#e6cfa1;border:1px solid #a68f5f}#bands i{width:6px;height:18px}
+#unit{min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);flex:1 1 104px;width:104px;max-width:220px}#timer{padding:0 10px;font-variant-numeric:tabular-nums}
+#mount{min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+@media(min-width:821px) and (max-height:860px){.app[data-layout=steps] .now,.app[data-layout=right] .now{grid-template-columns:112px minmax(0,1fr)}.app[data-layout=steps] .now>canvas,.app[data-layout=right] .now>canvas{width:112px;height:112px}.ref{font-size:34px}.flt{padding:8px 14px;gap:6px}#lcsc:disabled,#pin{display:none}.flt label{min-height:28px}}
 /* Table layouts: the parts panel gets wider and its list becomes a table. */
 #colMenu{display:none}.app:not([data-layout=steps]) #colMenu{display:block}
 .app[data-layout=right]{grid-template-columns:minmax(0,1fr) minmax(460px,52%)}
@@ -155,12 +161,14 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
   <section class="now">
     <canvas id="lens" aria-label="Close-up of the current part"></canvas>
     <div><div class="ref" id="ref">–</div><p id="val">Pick a part from the list</p><button id="lcsc" title="Click to copy" hidden><small></small><b></b></button><p class="s" id="pos"></p><p class="s" id="pin" hidden>Red dot is pin 1</p></div>
+    <div id="bands" hidden></div>
     <div class="act"><button disabled id="prev" title="Left arrow">Previous</button><button disabled id="next" title="Right arrow">Next</button><button disabled id="ok" class="go" title="Space">Placed, go next</button></div>
+    <div class="act mem"><button disabled id="flag" title="P" aria-pressed="false">Problem</button><input type="text" id="note" disabled maxlength="300" placeholder="Note for this part" aria-label="Note for this part"></div>
   </section>
   <section class="flt">
     <input type="search" id="q" placeholder="Search value, C12, LCSC number" aria-label="Search parts">
-    <div><label><input type="checkbox" id="hideDone">Hide finished</label><label id="obl" hidden><input type="checkbox" id="onlyBom" checked>Only parts in BOM</label><select id="mount" aria-label="Part type" hidden><option value="">SMD and through-hole</option><option value="S">SMD only</option><option value="H">Through-hole only</option></select><label id="dnpl" hidden><input type="checkbox" id="hideDnp" checked><span>Hide do-not-place</span></label><span id="total"></span></div>
-    <div class="btns"><button id="reset">Start a new board</button><button id="csv">Export BOM</button>
+    <div><label><input type="checkbox" id="hideDone">Hide finished</label><label id="obl" hidden><input type="checkbox" id="onlyBom" checked>Only parts in BOM</label><select id="mount" aria-label="Part type" hidden><option value="">SMD and through-hole</option><option value="S">SMD only</option><option value="H">Through-hole only</option></select><label id="dnpl" hidden><input type="checkbox" id="hideDnp" checked><span>Hide do-not-place</span></label><label id="probl" hidden><input type="checkbox" id="onlyProb"><span>Problems and notes</span></label><span id="total"></span></div>
+    <div class="btns"><select id="unit" aria-label="Board in this batch"></select><button id="timer" title="Build time of this board">Start timer</button><details class="menu" id="more"><summary>More</summary><div><button id="csv">Export BOM</button><button id="printBtn">Print</button><button id="reset">Clear ticks</button></div></details>
       <details class="menu" id="colMenu"><summary>Columns</summary><div><h3>Show columns</h3><div id="cols"></div><h3>Group parts by</h3><p id="grpNote"></p><div id="grps"></div></div></details></div>
   </section>
   <section id="list"></section>
@@ -195,6 +203,19 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
   <div class="row"><button id="prSave">Save ticks</button><label class="file">Load ticks<input type="file" id="prFile" accept=".json"></label></div>
   <form method="dialog" class="row"><button>Close</button></form>
 </dialog>
+<dialog id="print" aria-labelledby="printT">
+  <h2 id="printT">Print an assembly sheet</h2>
+  <p>Prints both sides of the board and the parts list as it is filtered and sorted now, with boxes to tick by hand.</p>
+  <label class="tick"><input type="checkbox" id="prEach">Add a picture for every row of the list</label>
+  <div class="row"><button id="prGo" class="go">Print</button></div>
+  <form method="dialog" class="row"><button>Close</button></form>
+</dialog>
+<div id="sheet" hidden></div>
+<style>
+@media print{@page{margin:11mm}html,body{height:auto;overflow:visible;background:#fff;color:#000}.app,dialog,#drop{display:none!important}
+#sheet{display:block!important;font-size:12px}#sheet h1{font-size:22px}#sheet h2{font-size:15px;margin:12px 0 4px}#sheet p{margin:2px 0}#sheet img{display:block;max-width:100%;max-height:115mm;margin:4px auto}
+#sheet section{break-inside:avoid}#sheet table{font-size:11px;margin-top:10px}#sheet th,#sheet td{position:static;padding:4px 6px;border:1px solid #888;background:none;box-shadow:none;min-width:0;overflow-wrap:break-word}#sheet tr{break-inside:avoid}#sheet .bx{font-size:16px;line-height:1;text-align:center}}
+</style>
 <div id="drop" hidden>Drop your project folder, PCB file or BOM here</div>
 <!-- PlaceMap.bat fills this with the files of its own folder: one line each, path|time|content in base64. -->
 <!-- A shared page carries its board here, as gzip in base64. -->
@@ -480,6 +501,25 @@ const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('placemap',1);r.onupg
 async function keep(v){try{const d=await idb();d.transaction('b','readwrite').objectStore('b').put(v,slot)}catch{}}
 async function last(){try{const d=await idb();return await new Promise((ok,no)=>{const r=d.transaction('b').objectStore('b').get(slot);r.onsuccess=()=>ok(r.result);r.onerror=no})}catch{return null}}
 
+/* A batch: every board has its own ticks, problem flags and build time. Notes and sourced ticks belong to all of them. */
+let units=[],unit=0,flags=new Set(),notes={},since=0;
+const extraKey=()=>tickKey.replace(/^done/,'extra'),tidy=a=>(Array.isArray(a)?a:[]).filter(i=>typeof i==='string'&&Object.hasOwn(byId,i));
+const state=()=>({unit,boards:units.map(u=>({placed:[...u.done],flagged:[...u.flags],time:Math.round(u.time)})),notes});
+function useUnit(i){stopTimer();unit=i;done=units[i].done;flags=units[i].flags;saveDone()}
+function putState(x,first){
+  const bs=Array.isArray(x?.boards)&&x.boards.length?x.boards.slice(0,200):[{placed:first}];since=0;
+  units=bs.map(b=>({done:new Set(tidy(b?.placed)),flags:new Set(tidy(b?.flagged)),time:Math.max(0,+b?.time||0)}));
+  notes=Object.fromEntries(Object.entries(x?.notes||{}).filter(([k,v])=>Object.hasOwn(byId,k)&&typeof v==='string'&&v));
+  useUnit(Math.min(Math.max(0,x?.unit|0),units.length-1));
+}
+/* Build time. A gap of over two minutes means the computer slept, so it is not counted. */
+function countTime(){if(!since)return;const n=Date.now(),d=(n-since)/1000;since=n;if(d>0&&d<120)units[unit].time+=d}
+function stopTimer(){if(since){countTime();since=0}}
+const clock=s=>{s=Math.floor(s);return Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function timerText(){const t=units[unit]?.time||0;$('timer').textContent=since?'Pause '+clock(t):t?'Resume '+clock(t):'Start timer';$('timer').setAttribute('aria-pressed',!!since)}
+setInterval(()=>{if(!since)return;const was=units[unit].time;countTime();timerText();if(Math.floor(was/10)!==Math.floor(units[unit].time/10))saveDone()},1000);
+addEventListener('pagehide',()=>{if(since){countTime();saveDone()}});
+
 function say(t,back){const m=$('msg');m.firstChild.textContent=t;undo=back||null;m.lastElementChild.hidden=!back;m.hidden=false;clearTimeout(msgT);msgT=setTimeout(()=>m.hidden=true,back?9000:6000)}
 $('msg').lastElementChild.onclick=()=>{undo&&undo();$('msg').hidden=true};
 
@@ -488,7 +528,7 @@ function load(board,rows,fresh){
   B=board;for(const k of['nets','tracks','vias','zones'])B[k]??=[];net=-1;bom=rows||null;byId={};for(const p of B.parts)byId[p.id]=p;
   tickKey=keyFor(B);$('start').hidden=true;$('shareBtn').disabled=false;
   const old='done:'+B.name; /* ticks saved before the part set was in the key */
-  done=new Set((store.get(tickKey)||(location.protocol!=='file:'&&store.get(old))||[]).filter(i=>byId[i]));saveDone();try{if(location.protocol!=='file:')localStorage.removeItem('placemap:'+old)}catch{}
+  if(since&&units[unit])since=0;putState(store.get(extraKey()),store.get(tickKey)||(location.protocol!=='file:'&&store.get(old))||[]);try{if(location.protocol!=='file:')localStorage.removeItem('placemap:'+old)}catch{}
   src=new Set((store.get(srcKey())||[]).filter(i=>byId[i]));
   buildGroups();buildLayers();setNet(-1);menus();rot=0;
   const n=s=>B.parts.filter(p=>p.s===s&&(!bom||info.get(p).line>=0)).length;side=n('B')>n('T')?'B':'T';
@@ -508,6 +548,7 @@ function buildInfo(){
   fields=[...new Set(B.parts.flatMap(p=>Object.keys(info.get(p).e)))].sort(PlaceMap.natural);
 }
 const field=(p,k)=>{const o=info.get(p);return k==='r'?p.id:k==='s'?(p.s==='T'?'Top':'Bottom'):k==='m'?(o.m==='H'?'Through-hole':'SMD'):k.startsWith('x:')?o.e[k.slice(2)]||'':o[k]||''};
+const marked=p=>flags.has(p.id)||!!notes[p.id];
 const uniq=(g,k)=>[...new Set(g.ps.map(p=>field(p,k)).filter(Boolean))].join(', ');
 function buildGroups(){
   buildInfo();const m=new Map(),hide=$('hideDnp').checked,types=new Set([...info.values()].map(o=>o.m));
@@ -529,10 +570,10 @@ function reveal(p){let g=groups.find(g=>g.ps.includes(p));if(!g){if(info.get(p).
 /* Walk order: finish one side, always going to the nearest part next. */
 function route(ps){const out=[];for(const s of['T','B']){const l=ps.filter(p=>p.s===s);if(!l.length)continue;let c={x:B.box[0],y:B.box[1]};
   while(l.length){let b=0,bd=1/0;l.forEach((p,i)=>{const d=(p.x-c.x)**2+(p.y-c.y)**2;if(d<bd){bd=d;b=i}});c=l.splice(b,1)[0];out.push(c)}}return out}
-function visible(){const q=$('q').value.trim().toLowerCase(),hd=$('hideDone').checked,ob=bom&&$('onlyBom').checked;
-  const vs=groups.filter(g=>(!ob||g.inBom)&&(!hd||g===grp||g.ps.some(p=>!done.has(p.id)))&&(!q||g.ps.some(p=>p.r.toLowerCase()===q)||(!/^[a-z]+\d+$/.test(q)||!B.parts.some(p=>p.r.toLowerCase()===q))&&[g.v,g.f,g.d,g.n,...g.ps.flatMap(p=>[p.r,...Object.values(info.get(p).e)])].join(' ').toLowerCase().includes(q)));
+function visible(){const q=$('q').value.trim().toLowerCase(),hd=$('hideDone').checked,op=$('onlyProb').checked,ob=bom&&$('onlyBom').checked;
+  const vs=groups.filter(g=>(!ob||g.inBom)&&(!op||g.ps.some(marked))&&(!hd||g===grp||g.ps.some(p=>!done.has(p.id)))&&(!q||g.ps.some(p=>p.r.toLowerCase()===q)||(!/^[a-z]+\d+$/.test(q)||!B.parts.some(p=>p.r.toLowerCase()===q))&&[g.v,g.f,g.d,g.n,...g.ps.flatMap(p=>[p.r,...Object.values(info.get(p).e)])].join(' ').toLowerCase().includes(q)));
   return tableMode()?sorted(vs):vs}
-const saveDone=()=>store.set(tickKey,[...done]),srcKey=()=>tickKey.replace(/^done/,'src'),saveSrc=()=>store.set(srcKey(),[...src]);
+const saveDone=()=>{store.set(tickKey,[...units[0].done]);store.set(extraKey(),state())},srcKey=()=>tickKey.replace(/^done/,'src'),saveSrc=()=>store.set(srcKey(),[...src]);
 
 /* ---------- List ---------- */
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
@@ -541,17 +582,18 @@ function list(){
   if(tableMode()){if(vs.length)L.append(table(vs))}
   else for(const g of vs){const n=g.ps.filter(p=>done.has(p.id)).length,d=el('div','g'+(g===grp?' on':'')+(n===g.ps.length?' all':'')),b=el('button');
     b.append(el('b','',g.v+(g.dnp?' (do not place)':'')),el('i','',n+' / '+g.ps.length),el('small','',[g.f!==g.v&&g.f,g.n&&tag(g.n)+' '+g.n].filter(Boolean).join(', ')));b.onclick=()=>pick(g);d.append(b);
-    if(g===grp){const c=el('div','chips');for(const p of g.ps){const k=el('button',(done.has(p.id)?'ok ':'')+(p===cur?'cur':''),p.r);k.onclick=()=>pick(g,p);c.append(k)}d.append(c)}
+    if(g===grp){const c=el('div','chips');for(const p of g.ps){const k=el('button',(done.has(p.id)?'ok ':'')+(marked(p)?'bad ':'')+(p===cur?'cur':''),p.r);if(marked(p))k.title=remark(p);k.onclick=()=>pick(g,p);c.append(k)}d.append(c)}
     L.append(d)}
   if(!vs.length)L.append(el('p','none',$('q').value?'Nothing matches this search.':'All parts are placed.'));
   L.scrollTop=top;L.scrollLeft=left;if(foc)[...L.querySelectorAll('[data-k]')].find(e=>e.dataset.k===foc)?.focus({preventScroll:true});
   const pool=groups.filter(g=>!bom||!$('onlyBom').checked||g.inBom).flatMap(g=>g.ps);$('total').textContent=pool.filter(p=>done.has(p.id)).length+' of '+pool.length+' placed';
 }
 /* ---------- BOM table ---------- */
-const COLS=[['src','Sourced'],['done','Placed'],['r','References'],['v','Value'],['f','Footprint'],['n','Part number'],['qty','Qty'],['s','Side'],['m','Type'],['d','Description']];
+const COLS=[['src','Sourced'],['done','Placed'],['r','References'],['v','Value'],['f','Footprint'],['n','Part number'],['qty','Qty'],['s','Side'],['m','Type'],['d','Description'],['note','Notes']];
+const remark=p=>[flags.has(p.id)&&'problem',notes[p.id]].filter(Boolean).join(', ');
 const allCols=()=>[...COLS,...fields.map(k=>['x:'+k,k])];
-const shown=k=>prefs.cols[k]??(k==='n'?groups.some(g=>g.n):!['s','m','d'].includes(k)&&!k.startsWith('x:'));
-const cell=(g,k)=>k==='r'?g.ps.map(p=>p.r).sort(PlaceMap.natural).join(', '):k==='qty'?String(g.ps.length):'vfdn'.includes(k)?g[k]:uniq(g,k);
+const shown=k=>prefs.cols[k]??(k==='note'?B.parts.some(marked):k==='n'?groups.some(g=>g.n):!['s','m','d'].includes(k)&&!k.startsWith('x:'));
+const cell=(g,k)=>k==='r'?g.ps.map(p=>p.r).sort(PlaceMap.natural).join(', '):k==='qty'?String(g.ps.length):k==='note'?g.ps.filter(marked).map(p=>p.r+': '+remark(p)).join('; '):'vfdn'.includes(k)?g[k]:uniq(g,k);
 /* 4k7, 10k, 100nF, 2.2 uF as a number, so values sort by size. */
 function amount(v){const m=/^(\d+(?:[.,]\d+)?)\s*([pnuµμmkKMGR]?)(\d*)/.exec(v);if(!m||/^\d+[A-Z]*\d*[A-Z]{2,}/.test(v)&&!/^\d+[.,\d]*\s*[pnuµμmkKMG]?(F|H|Hz|HZ|OHM|R|V|A)\b/.test(v))return null;
   return parseFloat(m[1].replace(',','.')+(m[3]&&m[2]?'.'+m[3]:''))*({p:1e-12,n:1e-9,u:1e-6,µ:1e-6,μ:1e-6,m:1e-3,k:1e3,K:1e3,M:1e6,G:1e9}[m[2]]||1)}
@@ -572,7 +614,7 @@ function table(vs){
   for(const g of vs){const R=el('tr',(g===grp?'on ':'')+(g.ps.every(p=>done.has(p.id))?'all':'')),id=g.ps[0].id;R.onclick=()=>pick(g);
     for(const[k,name]of cs){let d;
       if(k==='src'||k==='done'){d=el('td','tick');const c=tickBox(g.ps,k,name+': '+g.v);c.dataset.k=k+id;d.onclick=e=>e.stopPropagation();c.onchange=()=>{setAll(g.ps,k,c.checked);show()};d.append(c)}
-      else if(k==='r'){d=el('td','r');[...g.ps].sort((a,b)=>PlaceMap.natural(a.r,b.r)).forEach((p,i)=>{if(i)d.append(', ');const b=el('button',(done.has(p.id)?'ok ':'')+(p===cur?'cur':''),p.r);b.dataset.k='p'+p.id;b.onclick=e=>{e.stopPropagation();pick(g,p)};d.append(b)});if(g.dnp)d.append(el('div','np','Do not place'))}
+      else if(k==='r'){d=el('td','r');[...g.ps].sort((a,b)=>PlaceMap.natural(a.r,b.r)).forEach((p,i)=>{if(i)d.append(', ');const b=el('button',(done.has(p.id)?'ok ':'')+(marked(p)?'bad ':'')+(p===cur?'cur':''),p.r);b.dataset.k='p'+p.id;b.onclick=e=>{e.stopPropagation();pick(g,p)};d.append(b)});if(g.dnp)d.append(el('div','np','Do not place'))}
       else d=el('td',k==='qty'?'num':'',cell(g,k));
       R.append(d)}
     body.append(R)}
@@ -583,12 +625,12 @@ function menus(){
   $('cols').replaceChildren(...allCols().map(([k,n])=>box(shown(k),n,v=>{prefs.cols[k]=v;savePrefs();list()})));
   const by=prefs.group||[],note=()=>$('grpNote').textContent=prefs.group?'':(bom?'Automatic: one row per BOM line.':'Automatic: value and footprint.');note();
   $('grps').replaceChildren(...[['r','Every part on its own row'],['v','Value'],['f','Footprint'],['n','Part number'],['s','Side'],['m','Type'],...fields.map(k=>['x:'+k,k])].map(([k,n])=>box(by.includes(k),n,v=>{const s=new Set(prefs.group||[]);v?s.add(k):s.delete(k);prefs.group=s.size?[...s]:null;savePrefs();note();regroup()})));
-  $('netList').replaceChildren(...[...new Set(B.nets)].sort(PlaceMap.natural).map(n=>new Option('',n)));$('netQ').value='';
+  $('netList').replaceChildren(...[...new Set(B.nets)].sort(PlaceMap.natural).map(n=>new Option('',n)));$('netQ').value=net<0?'':B.nets[net];
   for(const k of['tracks','zones'])document.querySelector('[data-show='+k+']').disabled=!B[k].length;$('netQ').disabled=!B.nets.length;
 }
 /* The table as it is on screen: same rows, order and columns. */
 function toCsv(){
-  const name={r:'Designator',v:'Value',f:'Footprint',n:groups.every(g=>!g.n||/^C\d+$/i.test(g.n))?'LCSC':'Part Number',qty:'Quantity',s:'Side',m:'Type',d:'Description'};
+  const name={r:'Designator',v:'Value',f:'Footprint',n:groups.every(g=>!g.n||/^C\d+$/i.test(g.n))?'LCSC':'Part Number',qty:'Quantity',s:'Side',m:'Type',d:'Description',note:'Notes'};
   const cs=allCols().filter(([k])=>k!=='src'&&k!=='done'&&(['r','v','f','qty'].includes(k)||shown(k))),vs=visible(),np=vs.some(g=>g.dnp);
   const q=s=>/[",;\t\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
   return[[...cs.map(([k,n])=>name[k]||n),...(np?['DNP']:[])],...vs.map(g=>[...cs.map(([k])=>cell(g,k)),...(np?[g.dnp?'DNP':'']:[])])].map(l=>l.map(q).join(',')).join('\r\n')+'\r\n';
@@ -599,8 +641,26 @@ $('csv').onclick=()=>{if(!B)return;download('_bom.csv','\ufeff'+toCsv(),'text/cs
 const tag=n=>/^C\d+$/i.test(n)?'LCSC':'Part no.';
 function code(){const b=$('lcsc'),n=grp?grp.n:'';b.hidden=!grp;b.disabled=!n;b.firstChild.textContent=n?tag(n):'No LCSC number in '+(grp&&grp.inBom?'BOM':'file');b.lastChild.textContent=n}
 $('lcsc').onclick=async()=>{const n=grp.n;try{await navigator.clipboard.writeText(n);say(n+' copied.')}catch{const t=document.createElement('textarea');t.value=n;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();say(ok?n+' copied.':'Copy was blocked by the browser. The number is '+n+'.')}$('lcsc').blur()};
+/* Everything around the current part: batch, flag, note, timer and colour bands. */
+function status(){
+  const n=B.parts.filter(marked).length;$('probl').hidden=!n;$('probl').lastElementChild.textContent='Problems and notes ('+n+')';if(!n)$('onlyProb').checked=false;
+  const u=$('unit');u.replaceChildren(...units.map((x,i)=>new Option('Board '+(i+1)+(units.length>1?', '+x.done.size+' placed':''),i)),new Option('Add a board…','add'));if(units.length>1)u.append(new Option('Remove board '+units.length+'…','del'));u.value=unit;
+  $('flag').disabled=$('note').disabled=!cur;$('flag').setAttribute('aria-pressed',!!cur&&flags.has(cur.id));if(document.activeElement!==$('note')||$('note').dataset.id!==(cur?.id||''))$('note').value=cur&&notes[cur.id]||'';$('note').dataset.id=cur?.id||'';
+  timerText();
+  const c=cur&&/^R\d/.test(cur.r)&&info.get(cur).m==='H'?bands(info.get(cur).v):null;$('bands').hidden=!c;
+  if(c)$('bands').replaceChildren(...c.map(l=>{const d=el('div'),s=el('span');for(const k of l){const b=el('i');b.style.background=BAND[k];s.append(b)}d.append(s,l.join(', '));return d}));
+}
+/* Resistor colour bands: four bands (5 %) when two digits are enough, and five bands (1 %). */
+const BAND={black:'#111',brown:'#7a4419',red:'#d3222a',orange:'#f58220',yellow:'#ffe100',green:'#1f9d4d',blue:'#2456c7',violet:'#8a3fb0',grey:'#8c8c8c',white:'#fff',gold:'#b8860b',silver:'#c4c8cc'};
+function bands(v){
+  const m=/^(\d+(?:[.,]\d+)?)\s*(R|k|K|M|G|Ω|ohms?)?(\d*)(?=$|[\s,;/_Ω-])/i.exec(v);if(!m||m[3]&&(!m[2]||/[.,]/.test(m[1])))return null;
+  const u=(m[2]||'').replace(/ohms?/i,''),ohm=parseFloat(m[1].replace(',','.')+(m[3]?'.'+m[3]:''))*(u==='k'||u==='K'?1e3:u==='M'?1e6:u==='G'?1e9:u==='m'?NaN:1);
+  if(ohm===0)return[['black']];if(!(ohm>=.1&&ohm<1e11))return null;
+  const C=Object.keys(BAND),make=(n,tol)=>{let e=Math.floor(Math.log10(ohm)+1e-9)-n+1,d=Math.round(ohm/10**e);if(Math.abs(d*10**e/ohm-1)>1e-6||e<-2||e>9)return null;return[...String(d)].map(x=>C[x]).concat(e===-1?'gold':e===-2?'silver':C[e],tol)};
+  const r=[make(2,'gold'),make(3,'brown')].filter(Boolean);return r.length?r:null;
+}
 function show(){
-  code();
+  code();status();
   $('ref').textContent=cur?cur.r:'–';$('val').textContent=grp?grp.v:'Pick a part from the list';
   $('pos').textContent=cur?(grp.ps.indexOf(cur)+1)+' of '+grp.ps.length+', '+(cur.s==='T'?'top':'bottom')+' side'+(info.get(cur).dnp?', do not place':''):'';
   $('ok').textContent=cur&&done.has(cur.id)?'Mark not placed':'Placed, go next';
@@ -683,6 +743,7 @@ function paint(c,W,H,m,s,close,side,ox=0,oy=0){
   /* Parts that must stay empty get a cross. */
   c.strokeStyle='#ff8a7a';c.lineWidth=2;for(const p of B.parts)if(p.s===side&&info.get(p).dnp){const b=box(p,0);c.beginPath();c.moveTo(b[0],b[1]);c.lineTo(b[0]+b[2],b[1]+b[3]);c.moveTo(b[0]+b[2],b[1]);c.lineTo(b[0],b[1]+b[3]);c.stroke()}
   if(!close)for(const p of B.parts)if(done.has(p.id)&&p.s===side){const b=box(p,0);c.fillStyle='#08160f99';c.fillRect(...b);const x=b[0]+b[2]/2,y=b[1]+b[3]/2,r=Math.max(4,Math.min(9,b[2]/3,b[3]/2));c.strokeStyle='#5ee0a0';c.lineWidth=2.5;c.beginPath();c.moveTo(x-r,y);c.lineTo(x-r*.25,y+r*.75);c.lineTo(x+r,y-r*.8);c.stroke()}
+  if(!close)for(const p of B.parts)if(p.s===side&&marked(p)){const b=box(p,14),x=b[0]+b[2],y=b[1];c.fillStyle=flags.has(p.id)?'#ff9a3c':'#eaf3ee';c.beginPath();c.arc(x,y,8,0,7);c.fill();c.fillStyle='#1d0f00';c.font='700 12px Barlow,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(flags.has(p.id)?'!':'i',x,y+.5)}
   if(grp)for(const p of grp.ps){if(p.s!==side||p===cur)continue;const d=done.has(p.id),b=box(p,12);if(!d){c.fillStyle='#ff4fa870';c.fillRect(...b)}c.strokeStyle='#ff4fa8';c.lineWidth=d?1:2.5;c.strokeRect(...b)}
   if(cur&&cur.s===side){const b=box(cur,close?0:16),x=b[0]+b[2]/2,y=b[1]+b[3]/2;
     if(!close){c.strokeStyle='#ffe600b0';c.lineWidth=1.5;c.beginPath();c.moveTo(0,y);c.lineTo(b[0],y);c.moveTo(b[0]+b[2],y);c.lineTo(W,y);c.moveTo(x,0);c.lineTo(x,b[1]);c.moveTo(x,b[1]+b[3]);c.lineTo(x,H);c.stroke()}
@@ -690,7 +751,7 @@ function paint(c,W,H,m,s,close,side,ox=0,oy=0){
     if(close){T();c.fillStyle='#ff4a2e';const q=new Path2D();for(const d of cur.pads)if(d[9]&&(d[6]===side||d[6]==='A')){const r=Math.max(.12,Math.min(d[3],d[4])*.28);q.moveTo(d[1]+r,d[2]);q.arc(d[1],d[2],r,0,7)}c.fill(q);S0()}}
   /* Names on parts, only where they fit, plus the selected ones. */
   c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
-  if(!close)for(const p of B.parts){if(p.s!==side)continue;const on=grp&&grp.ps.includes(p);if(on&&p!==cur&&done.has(p.id))continue;
+  if(!close)for(const p of cur?[...B.parts.filter(p=>p!==cur),cur]:B.parts){if(p.s!==side)continue;const on=grp&&grp.ps.includes(p);if(on&&p!==cur&&done.has(p.id))continue;
     const ls=[(prefs.refs||on)&&p.r,prefs.vals&&info.get(p).v].filter(Boolean);if(!ls.length)continue;
     const b=box(p,0),x=b[0]+b[2]/2,y=b[1]+b[3]/2;if(x<-50||y<-50||x>W+50||y>H+50)continue;
     const len=Math.max(...ls.map(l=>l.length)),fs=p===cur?17:on?13:Math.min(15,b[3]*(ls.length>1?.36:.45),b[2]/(len*.6));if(!on&&fs<9)continue;
@@ -733,20 +794,30 @@ $('netOff').onclick=()=>{$('netQ').value='';setNet(-1)};
 function layout(v){prefs.layout=['steps','right','below','only'].includes(v)?v:'steps';$('layout').value=prefs.layout;document.querySelector('.app').dataset.layout=prefs.layout}
 layout(prefs.layout);$('layout').onchange=e=>{layout(e.target.value);savePrefs();if(B)show();e.target.blur()};
 $('hideDnp').onchange=$('mount').onchange=regroup;
+$('more').addEventListener('click',e=>{if(e.target.matches('button'))$('more').open=false});
 /* Keep an open menu inside the map or the window; it scrolls when it is taller. */
-for(const d of document.querySelectorAll('details.menu'))d.addEventListener('toggle',()=>{if(!d.open)return;const m=d.lastElementChild,end=d.closest('.map')?.getBoundingClientRect().bottom??innerHeight;
+for(const d of document.querySelectorAll('details.menu'))d.addEventListener('toggle',()=>{if(!d.open)return;if(d.id==='colMenu'&&B)menus();const m=d.lastElementChild,end=d.closest('.map')?.getBoundingClientRect().bottom??innerHeight;
   m.style.maxHeight='';if(getComputedStyle(m).position==='absolute')m.style.maxHeight=Math.max(120,end-m.getBoundingClientRect().top-10)+'px'});
 addEventListener('pointerdown',e=>{for(const d of document.querySelectorAll('details.menu[open]'))if(!d.contains(e.target))d.open=false});
 $('rot').onclick=()=>{rot=(rot+1)%4;fit()};
 $('fit').onclick=()=>{zoomTo=false;fit();show()};
 $('zoomTo').onclick=()=>{zoomTo=!zoomTo;if(zoomTo)aim();else fit();show()};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('ok').onclick=mark;
+$('unit').onchange=e=>{const v=e.target.value;e.target.blur();
+  if(v==='del'){stopTimer();const old=state();units.pop();useUnit(Math.min(unit,units.length-1));show();return say('Board '+old.boards.length+' removed.',()=>{putState(old);show()})}
+  if(v==='add'){units.push({done:new Set(),flags:new Set(),time:0});useUnit(units.length-1);say('Board '+units.length+' added. Notes and sourced ticks are shared by all boards.')}else useUnit(+v);
+  const g=visible().find(g=>g.ps.some(p=>!done.has(p.id)));g?pick(g):show()};
+$('timer').onclick=()=>{if(!B)return;if(since)stopTimer();else since=Date.now();saveDone();timerText()};
+$('flag').onclick=()=>{if(!cur)return;flags.has(cur.id)?flags.delete(cur.id):flags.add(cur.id);saveDone();show()};
+$('note').oninput=()=>{if(!cur)return;const v=$('note').value.trim();v?notes[cur.id]=v:delete notes[cur.id];saveDone();draw()};
+$('note').onchange=()=>B&&show();$('note').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('onlyProb').onchange=()=>B&&list();
 $('hideDone').onchange=$('onlyBom').onchange=()=>B&&list();
 $('q').oninput=()=>{if(!B)return;const q=$('q').value.trim().toLowerCase(),p=q&&B.parts.find(p=>p.r.toLowerCase()===q);
   if(p)pick(reveal(p),p);else{const g=q&&groups.find(g=>String(g.n).toLowerCase()===q);g?pick(g):list()}};
-$('reset').onclick=()=>{if(!B)return;const old=[...done];done.clear();saveDone();const g=visible()[0];g?pick(g):show();say('All ticks cleared for the next board.',()=>{done=new Set(old);saveDone();show()})};
-addEventListener('keydown',e=>{if(!B||$('about').open||$('share').open||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input:not([type=checkbox]),select,summary'))return;
-  const k=e.key;if(k==='ArrowRight')step(1);else if(k==='ArrowLeft')step(-1);else if(k===' '){if(e.target.matches('input'))return;mark()}else if(k==='ArrowDown'||k==='ArrowUp'){const vs=visible(),i=vs.indexOf(grp)+(k==='ArrowDown'?1:-1);if(vs[i])pick(vs[i])}else if(k==='f')look(side==='T'?'B':'T',false);else if(k==='b')look(null,!both);else if(k==='r')$('rot').click();else if(k==='Escape'){const d=document.querySelector('details.menu[open]');if(!d)return;d.open=false}else return;e.preventDefault()});
+$('reset').onclick=()=>{if(!B)return;const old=[...done],set=done;done.clear();saveDone();const g=visible()[0];g?pick(g):show();say('Ticks cleared.',()=>{for(const i of old)set.add(i);saveDone();show()})};
+addEventListener('keydown',e=>{if(!B||$('about').open||$('share').open||$('print').open||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input:not([type=checkbox]),select,summary'))return;
+  const k=e.key;if(k==='ArrowRight')step(1);else if(k==='ArrowLeft')step(-1);else if(k===' '){if(e.target.matches('input'))return;mark()}else if(k==='ArrowDown'||k==='ArrowUp'){const vs=visible(),i=vs.indexOf(grp)+(k==='ArrowDown'?1:-1);if(vs[i])pick(vs[i])}else if(k==='f')look(side==='T'?'B':'T',false);else if(k==='b')look(null,!both);else if(k==='r')$('rot').click();else if(k==='p')$('flag').click();else if(k==='Escape'){const d=document.querySelector('details.menu[open]');if(!d)return;d.open=false}else return;e.preventDefault()});
 addEventListener('keyup',e=>{if(e.key===' '&&e.target.matches('button'))e.preventDefault()});
 
 async function open(f){
@@ -819,7 +890,7 @@ addEventListener('drop',async e=>{e.preventDefault();const dropped=[...e.dataTra
 const pack=async o=>{const b=await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(b)})};
 const unpack=async t=>JSON.parse(await new Response(new Blob([Uint8Array.from(atob(t),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
-const progress=()=>({app:'PlaceMap',board:B.name,key:tickKey,placed:[...done],sourced:[...src],saved:new Date().toISOString()});
+const progress=()=>({app:'PlaceMap',board:B.name,key:tickKey,placed:[...done],sourced:[...src],saved:new Date().toISOString(),...(countTime(),state())});
 async function sharePage(copper,ticks){
   let html;
   /* The website keeps its fonts in separate files, so there the single-file version is used. */
@@ -831,21 +902,49 @@ async function sharePage(copper,ticks){
 }
 async function openShared(t){const d=await unpack(t),k=keyFor(d.board);
   /* Ticks that came with the page are only a start: never replace this person's own. */
-  if(d.progress&&!store.get(k)){store.set(k,d.progress.placed);store.set(k.replace(/^done/,'src'),d.progress.sourced)}
+  if(d.progress&&!store.get(k)){store.set(k,d.progress.placed);store.set(k.replace(/^done/,'src'),d.progress.sourced);const{unit,boards,notes}=d.progress;if(boards)store.set(k.replace(/^done/,'extra'),{unit,boards,notes})}
   load(d.board,d.bom)}
 function loadTicks(text){
   let d;try{d=JSON.parse(text)}catch{}
   if(!d||d.app!=='PlaceMap'||!Array.isArray(d.placed)||!Array.isArray(d.sourced))throw Error('This is not a PlaceMap ticks file.');
-  const known=a=>a.filter(i=>Object.hasOwn(byId,i)),P=known(d.placed),Q=known(d.sourced),lost=new Set([...d.placed,...d.sourced].filter(i=>!Object.hasOwn(byId,i))).size;
-  if(!P.length&&!Q.length&&lost)throw Error('These ticks are for another board ('+d.board+').');
-  const old=[done,src],put=(a,b)=>{done=a;src=b;saveDone();saveSrc();show()};put(new Set(P),new Set(Q));
-  say('Ticks loaded: '+P.length+' placed, '+Q.length+' sourced.'+(d.key!==tickKey?' They were saved for a different version of the board'+(lost?', and '+lost+' parts were not found':'')+'.':''),()=>put(...old));
+  const many=Array.isArray(d.boards)&&d.boards.length>0,all=[...d.placed,...d.sourced,...(many?d.boards.flatMap(b=>[].concat(b?.placed||[],b?.flagged||[])):[]),...Object.keys(d.notes||{})],P=tidy(d.placed),Q=tidy(d.sourced),lost=new Set(all.filter(i=>!Object.hasOwn(byId,i))).size;
+  if(!tidy(all).length&&lost)throw Error('These ticks are for another board ('+d.board+').');
+  stopTimer();const old=state(),oldSrc=[...src],put=(a,b)=>{putState(a);src=new Set(b);saveSrc();show()};
+  put(many?d:{...old,boards:old.boards.map((b,i)=>i===unit?{...b,placed:P}:b)},Q);
+  say('Ticks loaded: '+P.length+' placed, '+Q.length+' sourced'+(many&&units.length>1?', '+units.length+' boards':'')+'.'+(d.key!==tickKey?' They were saved for a different version of the board'+(lost?', and '+lost+' parts were not found':'')+'.':''),()=>put(old,oldSrc));
 }
-$('shareBtn').onclick=()=>{$('shTicks').disabled=!done.size&&!src.size;if($('shTicks').disabled)$('shTicks').checked=false;$('share').showModal()};
+$('shareBtn').onclick=()=>{$('shTicks').disabled=!src.size&&!Object.keys(notes).length&&!units.some(u=>u.done.size||u.flags.size||u.time);if($('shTicks').disabled)$('shTicks').checked=false;$('share').showModal()};
 $('shSave').onclick=async()=>{const b=$('shSave');b.disabled=true;try{download('_PlaceMap.html',await sharePage($('shCopper').checked,$('shTicks').checked),'text/html');$('share').close();say('Shareable page saved.')}
   catch(x){console.error(x);$('share').close();say(x instanceof TypeError?'The shareable page could not be made. Check your internet connection.':x.message)}b.disabled=false};
 $('prSave').onclick=()=>{download('_ticks.json',JSON.stringify(progress(),null,1),'application/json');$('share').close();say('Ticks saved to a file.')};
 $('prFile').onchange=e=>{const f=e.target.files[0];$('share').close();open(f);e.target.value=''};
+/* ---------- Printable assembly sheet: dark lines on white, readable without colour ---------- */
+function picture(s,g,W,names){
+  let w=B.box[2]-B.box[0],h=B.box[3]-B.box[1];if(rot%2)[w,h]=[h,w];const k=Math.min((W-24)/w,W*1.2/h),H=Math.ceil(h*k+24);W=Math.ceil(w*k+24);
+  const cv=el('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d'),m=mat(k,W/2,H/2,s),L=layers[s];c.fillStyle='#fff';c.fillRect(0,0,W,H);
+  c.setTransform(...m);c.strokeStyle='#000';c.lineWidth=2/k;c.stroke(layers.edge);c.fillStyle='#c4c4c4';c.fill(L.pads);c.lineCap=c.lineJoin='round';c.strokeStyle=c.fillStyle='#8a8a8a';for(const x in L.w){c.lineWidth=Math.max(+x*.6,1/k);c.stroke(L.w[x])}c.fillStyle='#fff';c.fill(layers.hole);
+  c.setTransform(1,0,0,1,0,0);c.textAlign='center';c.textBaseline='middle';
+  for(const pass of[0,1])for(const p of B.parts){const on=!!g&&g.ps.includes(p);if(p.s!==s||on!==!!pass)continue;const a=map(m,p.box[0],p.box[1]),b=map(m,p.box[2],p.box[3]),x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]),w=Math.abs(a[0]-b[0]),h=Math.abs(a[1]-b[1]);
+    if(on){c.fillStyle='#ffd400b0';c.fillRect(x-3,y-3,w+6,h+6);c.strokeStyle='#000';c.lineWidth=4;c.strokeRect(x-3,y-3,w+6,h+6)}
+    else if(info.get(p).dnp){c.strokeStyle='#000';c.lineWidth=1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+w,y+h);c.moveTo(x+w,y);c.lineTo(x,y+h);c.stroke()}
+    if(!on&&!names)continue;const fs=on?20:Math.min(22,Math.max(h*.5,w>h?0:w*.4),w/(p.r.length*.55));if(fs<8)continue;
+    c.font='700 '+fs+'px "Barlow Semi Condensed","Arial Narrow",sans-serif';const ty=on&&(w<p.r.length*11||h<24)?Math.max(12,y-15):y+h/2;c.strokeStyle='#fff';c.lineWidth=5;c.strokeText(p.r,x+w/2,ty);c.fillStyle='#000';c.fillText(p.r,x+w/2,ty)}
+  const i=new Image();i.src=cv.toDataURL();return i;
+}
+async function sheet(each){
+  const S=$('sheet'),vs=visible(),n=vs.reduce((a,g)=>a+g.ps.length,0),name=s=>s==='T'?'Top side':'Bottom side',pics=[];S.textContent='';
+  const add=(box,s,g,W,names)=>{const i=picture(s,g,W,names);i.alt=name(s);pics.push(i);box.append(el('h2','',name(s)),i)};
+  S.append(el('h1','',B.name),el('p','',n+' parts in '+vs.length+' rows, printed '+new Date().toLocaleDateString()+'. Board no. ________  Built by ________________'));
+  for(const s of'TB')if(B.parts.some(p=>p.s===s)){const x=el('section');add(x,s,null,1600,true);S.append(x)}
+  const cs=[['r','References'],['v','Value'],['f','Footprint'],['n','Part number'],['qty','Qty'],['s','Side'],['note','Notes']].filter(([k])=>k!=='n'&&k!=='note'||vs.some(g=>cell(g,k)));
+  const T=el('table'),h=el('thead'),b=el('tbody'),r=el('tr');for(const t of['Sourced','Placed',...cs.map(c=>c[1])])r.append(el('th','',t));h.append(r);
+  for(const g of vs){const r=el('tr');r.append(el('td','bx','☐'),el('td','bx','☐'));for(const[k]of cs)r.append(el('td','',cell(g,k)+(k==='v'&&g.dnp?' (do not place)':'')));b.append(r)}T.append(h,b);S.append(T);
+  if(each)for(const g of vs)for(const s of'TB'){const ps=g.ps.filter(p=>p.s===s);if(!ps.length)continue;const x=el('section');x.append(el('h2','','☐ '+g.v+', '+ps.length+' pcs'+(g.f!==g.v?', '+g.f:'')),el('p','',ps.map(p=>p.r).sort(PlaceMap.natural).join(', ')));add(x,s,g,1000,false);S.append(x);if(pics.length%8===0)await new Promise(r=>setTimeout(r))}
+  await Promise.all(pics.map(i=>i.decode().catch(()=>{})));
+}
+$('printBtn').onclick=()=>{if(B)$('print').showModal()};
+$('prGo').onclick=async()=>{const b=$('prGo');b.disabled=true;b.textContent='Preparing…';await new Promise(r=>setTimeout(r,30));try{await sheet($('prEach').checked);$('print').close();window.print()}catch(x){console.error(x);$('print').close();say('The sheet could not be made.')}b.disabled=false;b.textContent='Print'};
+addEventListener('afterprint',()=>$('sheet').textContent='');
 $('aboutBtn').onclick=()=>$('about').showModal();
 /* The website has a demo board. The launcher and portable page do not. */
 async function demo(){

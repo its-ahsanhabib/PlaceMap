@@ -55,6 +55,22 @@ async function tools(){
 
   set($('mount'),'S');check('SMD only',/of 4 placed/.test(text('total')),text('total'));set($('mount'),'H');check('through-hole only',/of 1 placed/.test(text('total'))&&rows()[0][2]==='R10',text('total'));
   find('R2');check('searching for a filtered part shows it',text('ref')==='R2'&&$('mount').value==='',text('ref'));find('');
+  /* Batch, flags, notes, timer. R1 and R3 are placed on board 1. */
+  set($('unit'),'add');check('a second board starts empty',$('unit').value==='1'&&/^0 of 5/.test(text('total')),text('total'));
+  find('C2');$('flag').click();$('note').value='wrong polarity';$('note').dispatchEvent(new w.Event('input'));$('note').dispatchEvent(new w.Event('change'));find('');
+  check('a problem and a note are listed',/\(1\)/.test(text('probl'))&&rows().some(r=>r.includes('C2: problem, wrong polarity')),JSON.stringify(rows()));
+  set($('onlyProb'),true);check('only problems can be shown',rows().length===1,rows().length);set($('onlyProb'),false);
+  for(const v of['steps','right']){set($('layout'),v);p.f.height=700;await frame();const l=$('list').getBoundingClientRect(),n=Math.min(l.bottom,700)-l.top;check('the list stays usable in a 700 px window: '+v,n>=150,n+' px')}p.f.height=800;
+  $('timer').click();await sleep(1200);$('timer').click();const timed=text('timer');check('the timer counts and pauses',/^Resume 0:00:0[1-9]/.test(timed),timed);
+  set($('unit'),'0');check('each board keeps its own ticks and flags',/^2 of 5/.test(text('total'))&&rows().some(r=>r.includes('C2: wrong polarity'))&&text('timer')==='Start timer',text('total')+JSON.stringify(rows()));
+  set($('unit'),'del');check('a board can be removed',$('unit').length===2);$('msg').lastElementChild.click();check('removing a board can be undone',$('unit').length===4);
+  const code=v=>{give('bomFile','r.csv','Designator,Value\nR10,'+v+'\n')};
+  for(const[v,want]of[['4k7',['yellow, violet, red, gold','yellow, violet, black, brown, brown']],['1M',['brown, black, green, gold','brown, black, black, yellow, brown']],['10.2k',['brown, black, red, red, brown']],['0R22',['red, red, silver, gold']],['0',['black']],['1N4148',[]]]){
+    code(v);await until(()=>text('val')===v);const got=[...$('bands').children].map(x=>x.textContent);check('colour bands of '+v,$('bands').hidden?!want.length:JSON.stringify(got)===JSON.stringify(want),JSON.stringify(got))}
+  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
+  check('the batch is remembered',$('unit').length===4&&/^2 of 5/.test(text('total')),text('total'));
+  let printed=0;w.print=()=>printed={imgs:D.querySelectorAll('#sheet img').length,rows:D.querySelectorAll('#sheet tbody tr').length,ok:[...D.querySelectorAll('#sheet img')].every(i=>i.naturalWidth>300)};
+  $('printBtn').click();$('prEach').checked=true;$('prGo').click();await until(()=>printed);check('the assembly sheet has both sides, every row and its pictures',printed&&printed.rows===rows().length&&printed.imgs>=2+rows().length&&printed.ok,JSON.stringify(printed));
   let blob;w.URL.createObjectURL=b=>{blob=b;return'#'};$('csv').click();const csv=await blob.text();
   check('the BOM exports',/Designator,Value,Footprint/.test(csv)&&csv.includes('"R1, R3",10k'),csv);
   give('bomFile','small_bom.csv',csv);await until(()=>/BOM added/.test(text('board')));check('an exported BOM loads again',rows().length===4&&/All 5 parts/.test(text('msg')),text('msg'));
@@ -62,7 +78,7 @@ async function tools(){
   give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
 
   /* Ticks: R1 and R3 are placed and sourced from the table test above. */
-  $('prSave').click();const ticks=await blob.text();check('ticks save to a file',JSON.parse(ticks).placed.sort().join()==='R1,R3',ticks);
+  $('prSave').click();const ticks=await blob.text();check('ticks save to a file',JSON.parse(ticks).placed.sort().join()==='R1,R3'&&JSON.parse(ticks).boards[1].flagged[0]==='C2',ticks);
   $('reset').click();check('ticks are cleared',/^0 of 5/.test(text('total')),text('total'));
   give('prFile','t.json',ticks);await until(()=>/^2 of 5/.test(text('total')));check('ticks load from a file',/^2 of 5/.test(text('total'))&&/2 placed, 2 sourced/.test(text('msg')),text('msg'));
   $('msg').lastElementChild.click();check('loading ticks can be undone',/^0 of 5/.test(text('total')),text('total'));
@@ -73,7 +89,7 @@ async function tools(){
   const share=async(copper,mine)=>{blob=null;$('shareBtn').click();$('shCopper').checked=copper;$('shTicks').checked=mine;$('shSave').click();return await until(()=>blob)};
   const full=await share(true,true),bare=await share(false,false),kept={...localStorage};
   for(const[page,name,total,nets]of[[full,'with ticks and copper',/^2 of 5/,false],[bare,'without them',/^0 of 5/,true]]){localStorage.clear();
-    const s=await open(URL.createObjectURL(page));await until(()=>/small.*6 parts/.test(s.text('board')));check('the shared page opens '+name,/small.*6 parts/.test(s.text('board'))&&total.test(s.text('total'))&&s.$('netQ').disabled===nets,s.text('board')+' '+s.text('total'));
+    const s=await open(URL.createObjectURL(page));await until(()=>/small.*6 parts/.test(s.text('board')));check('the shared page opens '+name,/small.*6 parts/.test(s.text('board'))&&total.test(s.text('total'))&&s.$('unit').length===(nets?2:4)&&s.$('netQ').disabled===nets,s.text('board')+' '+s.text('total'));
     if(!nets){s.$('reset').click();s.f.remove();const again=await open(URL.createObjectURL(page));await until(()=>/small/.test(again.text('board')));check('a shared page keeps your own ticks',/^0 of 5/.test(again.text('total')),again.text('total'));again.f.remove()}else s.f.remove()}
   check('a shared page without copper has no net names',!(await new Response(new Blob([Uint8Array.from(atob((await bare.text()).match(/id="shared" type="text\/plain">([^<]+)/)[1]),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text()).includes('GND'));
   localStorage.clear();for(const k in kept)localStorage.setItem(k,kept[k]);
