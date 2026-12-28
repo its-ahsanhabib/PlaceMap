@@ -60,7 +60,7 @@ header h1{font-size:24px;margin-right:4px}
 #msg{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);background:#eaf3ee;color:#08160f;padding:8px 8px 8px 14px;border-radius:6px;display:flex;gap:10px;align-items:center}
 #msg button{color:#08160f;background:#fff;border-color:#9db3a7}
 #layout button{border-color:var(--line);padding:0 11px;gap:7px;display:inline-flex;align-items:center}#layout button[aria-pressed=true]{border-color:var(--ink)}#layout svg{width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}#layout .f{fill:currentColor;stroke:none;opacity:.55}
-@media(max-width:1240px) and (min-width:821px){#layout span{display:none}}
+@media(max-width:1420px) and (min-width:821px){#layout span{display:none}}
 header select{min-height:44px;max-width:min(200px,100%);padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 /* With no board open, the start screen takes the whole window in every layout. */
 .app[data-layout]:has(#start:not([hidden])){grid-template:auto minmax(0,1fr)/minmax(0,1fr)!important}.app:has(#start:not([hidden])) .map{display:block!important}.app:has(#start:not([hidden])) :is(aside,#spMain,#layout){display:none!important}
@@ -79,11 +79,12 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
 <header>
   <h1>PlaceMap</h1><span id="board">Loading board…</span>
   <select id="pcbSel" aria-label="Board in this project" hidden></select><select id="bomSel" aria-label="BOM in this project" hidden></select><select id="varSel" aria-label="Assembly variant" title="Assembly variant" hidden></select>
+  <button id="closeBtn" title="Close this board and go back to the start screen" hidden>Close board</button>
   <div class="seg" id="layout" role="group" aria-label="Layout"><button data-v="steps" title="Step by step" aria-label="Step by step"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M13 1v14"/><path class="f" d="M2 2h10v12H2z"/></svg><span>Steps</span></button><button data-v="right" title="Table beside board" aria-label="Table beside board"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M9 1v14M11 5h6M11 8h6M11 11h6"/><path class="f" d="M2 2h6v12H2z"/></svg><span>Beside</span></button><button data-v="below" title="Table below board" aria-label="Table below board"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M1 8h18M3 10.5h14M3 13h14"/><path class="f" d="M2 2h16v5H2z"/></svg><span>Below</span></button><button data-v="only" title="Table only" aria-label="Table only"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M3 5h14M3 8h14M3 11h14"/></svg><span>Table</span></button></div>
   <label class="file dir">Open project folder<input type="file" id="dirFile" webkitdirectory multiple></label>
   <label class="file">Open PCB file<input type="file" id="pcbFile" multiple accept=".pcbdoc,.kicad_pcb,.PcbDoc,.brd,.fbrd,.json,.zip,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.drd,.xln,.txt,.csv,.xlsx,.pos,.mnt,.mnb,.PrjPcb,.prjpcb"></label>
   <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt,.pos,.mnt,.mnb"></label>
-  <button id="shareBtn" disabled>Share</button><button id="aboutBtn">About</button>
+  <button id="shareBtn" disabled>Share</button><button id="printTop" title="Print an assembly sheet" disabled>Print</button><button id="aboutBtn">About</button>
 </header>
 <main class="map" id="map">
   <canvas id="cv" aria-label="Board map. Drag to move, scroll to zoom, click a part to select it."></canvas>
@@ -1027,6 +1028,9 @@ const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('placemap',1);r.onupg
 async function keep(v){try{const d=await idb();d.transaction('b','readwrite').objectStore('b').put(v,slot)}catch{}}
 async function last(){try{const d=await idb();return await new Promise((ok,no)=>{const r=d.transaction('b').objectStore('b').get(slot);r.onsuccess=()=>ok(r.result);r.onerror=no})}catch{return null}}
 
+/* Takes the kept board out and returns it, so closing can be undone. */
+async function forget(){try{const d=await idb();return await new Promise((ok,no)=>{const s=d.transaction('b','readwrite').objectStore('b'),r=s.get(slot);r.onsuccess=()=>{s.delete(slot);ok(r.result)};r.onerror=no})}catch{return null}}
+
 /* A batch: every board has its own ticks, problem flags and build time. Notes and sourced ticks belong to all of them. */
 let units=[],unit=0,flags=new Set(),notes={},since=0;
 const extraKey=()=>tickKey.replace(/^done/,'extra'),tidy=a=>(Array.isArray(a)?a:[]).filter(i=>typeof i==='string'&&Object.hasOwn(byId,i));
@@ -1052,7 +1056,7 @@ $('msg').lastElementChild.onclick=()=>{undo&&undo();$('msg').hidden=true};
 /* ---------- Data ---------- */
 function load(board,rows,fresh){
   B=board;for(const k of['nets','tracks','vias','zones'])B[k]??=[];net=-1;bom=rows||null;byId={};for(const p of B.parts)byId[p.id]=p;
-  tickKey=keyFor(B);$('start').hidden=true;$('shareBtn').disabled=false;
+  tickKey=keyFor(B);$('start').hidden=true;$('shareBtn').disabled=$('printTop').disabled=false;$('closeBtn').hidden=embedded;
   const old='done:'+B.name; /* ticks saved before the part set was in the key */
   if(since&&units[unit])since=0;putState(store.get(extraKey()),store.get(tickKey)||(location.protocol!=='file:'&&store.get(old))||[]);try{if(location.protocol!=='file:')localStorage.removeItem('placemap:'+old)}catch{}
   src=new Set((store.get(srcKey())||[]).filter(i=>byId[i]));
@@ -1062,6 +1066,15 @@ function load(board,rows,fresh){
   const g=visible()[0];if(g)pick(g,null,true);else{grp=cur=null;show()}
   if(fresh)keep({board:B,bom});
 }
+/* Back to the start screen. Ticks and notes stay saved under the board's name. A page that carries its own board always opens it, so it has no Close button. */
+const embedded=!!$('shared').textContent.trim()||/^\s*[^@\s]/.test($('proj').textContent);
+$('closeBtn').onclick=async()=>{
+  if(!B)return;const was={B,bom,proj,pend};stopTimer();saveDone();setNet(-1);opened=true;undo=null;$('msg').hidden=true;
+  B=bom=grp=cur=proj=pend=null;held=[];units=[];groups=[];byId={};selects();$('varSel').hidden=true;$('q').value='';
+  $('board').textContent='No board yet';$('start').hidden=false;$('shareBtn').disabled=$('printTop').disabled=$('closeBtn').hidden=true;
+  const kept=await forget();if(B)return;
+  say('Board closed. Its ticks are kept for when you open it again.',()=>{if(B)return;proj=was.proj;pend=was.pend;load(was.B,was.bom);selects();if(kept)keep(kept)});
+};
 /* What the table knows about each part: the BOM line wins, the board file fills the gaps. */
 const DNP=/(^|[\s,;/_(-])(DNP|DNI|DNF|do not (place|populate|fit))($|[\s,;/_)-])/i;
 /* SMD or through-hole: KiCad says so; otherwise count the pads, so an SMD connector with a few holes stays SMD. */
@@ -1289,7 +1302,7 @@ function paint(c,W,H,m,s,close,side,ox=0,oy=0){
   c.restore();
 }
 function size(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1,w=Math.round(r.width*d),h=Math.round(r.height*d);if(c.width!==w||c.height!==h){c.width=w;c.height=h}return[r.width,r.height]}
-function draw(){if(raf||!B)return;raf=requestAnimationFrame(()=>{raf=0;const[W,H]=size(cv);if(W)for(const p of panes(W,H))paint(cv.getContext('2d'),p.w,p.h,paneMat(p),S,false,p.s,p.x,p.y);
+function draw(){if(raf||!B)return;raf=requestAnimationFrame(()=>{raf=0;if(!B)return;const[W,H]=size(cv);if(W)for(const p of panes(W,H))paint(cv.getContext('2d'),p.w,p.h,paneMat(p),S,false,p.s,p.x,p.y);
   const[w,h]=size(lens),x=lens.getContext('2d');if(cur&&w){const b=cur.box,s=Math.min(40,w*.62/Math.max(b[2]-b[0],b[3]-b[1])),m0=mat(s,0,0,cur.s),q=map(m0,(b[0]+b[2])/2,(b[1]+b[3])/2);paint(x,w,h,mat(s,w/2-q[0],h/2-q[1],cur.s),s,true,cur.s)}else x.clearRect(0,0,lens.width,lens.height)})}
 function fit(){if(!B)return;const p=panes(...size(cv))[0],t=Math.min(top0(),p.h/2);let w=B.box[2]-B.box[0],h=B.box[3]-B.box[1];if(rot%2)[w,h]=[h,w];S=Math.max(.1,Math.min((p.w-2*PAD)/w,(p.h-t-PAD)/h));[TX,TY]=ctr(p);draw()}
 function aim(){const[W,H]=size(cv);if(!cur||!W)return;const p=panes(W,H).find(p=>p.s===cur.s),b=cur.box;
@@ -1527,7 +1540,7 @@ async function sheet(each){
   if(each)for(const g of vs)for(const s of'TB'){const ps=g.ps.filter(p=>p.s===s);if(!ps.length)continue;const x=el('section');x.append(el('h2','','☐ '+g.v+', '+ps.length+' pcs'+(g.f!==g.v?', '+g.f:'')),el('p','',ps.map(p=>p.r).sort(PlaceMap.natural).join(', ')));add(x,s,g,1000,false);S.append(x);if(pics.length%8===0)await new Promise(r=>setTimeout(r))}
   await Promise.all(pics.map(i=>i.decode().catch(()=>{})));
 }
-$('printBtn').onclick=()=>{if(B)$('print').showModal()};
+$('printBtn').onclick=$('printTop').onclick=()=>{if(B)$('print').showModal()};
 $('prGo').onclick=async()=>{const b=$('prGo');b.disabled=true;b.textContent='Preparing…';await new Promise(r=>setTimeout(r,30));try{await sheet($('prEach').checked);$('print').close();window.print()}catch(x){console.error(x);$('print').close();say('The sheet could not be made.')}b.disabled=false;b.textContent='Print'};
 addEventListener('afterprint',()=>$('sheet').textContent='');
 $('aboutBtn').onclick=()=>$('about').showModal();

@@ -31,7 +31,9 @@ Everything runs in your browser. Your PCB and BOM never leave your computer.
 In Eagle files, copper areas are shown as
 drawn, without the gaps around other nets.
 
-The website opens the board you used last. On the first visit, choose **Show demo**
+The website opens the board you used last. **Close board** at the top takes you back
+to the start screen, and that board no longer opens by itself. Its ticks are kept for
+when you open it again. On the first visit, choose **Show demo**
 to try it with a sample board. After the first visit it also works
 offline, and you can install it as an app from the browser's address bar or menu.
 
@@ -128,7 +130,7 @@ For through-hole resistors, the colour bands are shown for 5 % (four bands) and
 
 ## Printing
 
-**More > Print** makes an assembly sheet with both sides of the board and the parts list,
+**Print** at the top, also under **More**, makes an assembly sheet with both sides of the board and the parts list,
 with boxes to tick by hand. It can add a picture for every row. It uses the filters
 and order you have on screen.
 

@@ -123,7 +123,7 @@ async function tools(){
   give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
   check('the batch is remembered',$('unit').length===4&&/^2 of 5/.test(text('total')),text('total'));
   let printed=0;w.print=()=>printed={imgs:D.querySelectorAll('#sheet img').length,rows:D.querySelectorAll('#sheet tbody tr').length,ok:[...D.querySelectorAll('#sheet img')].every(i=>i.naturalWidth>300)};
-  $('printBtn').click();$('prEach').checked=true;$('prGo').click();await until(()=>printed);check('the assembly sheet has both sides, every row and its pictures',printed&&printed.rows===rows().length&&printed.imgs>=2+rows().length&&printed.ok,JSON.stringify(printed));
+  $('printBtn').click();check('Print opens from the More menu',$('print').open);$('print').close();$('printTop').click();check('Print opens from the top bar',$('print').open);$('prEach').checked=true;$('prGo').click();await until(()=>printed);check('the assembly sheet has both sides, every row and its pictures',printed&&printed.rows===rows().length&&printed.imgs>=2+rows().length&&printed.ok,JSON.stringify(printed));
   let blob;w.URL.createObjectURL=b=>{blob=b;return'#'};$('csv').click();const csv=await blob.text();
   check('the BOM exports',/Designator,Value,Footprint/.test(csv)&&csv.includes('"R1, R3",10k'),csv);
   give('bomFile','small_bom.csv',csv);await until(()=>/BOM added/.test(text('board')));check('an exported BOM loads again',rows().length===4&&/All 5 parts/.test(text('msg')),text('msg'));
@@ -214,7 +214,7 @@ async function tools(){
 await fetch('/__done',{method:'POST',body:JSON.stringify(results)})})();
 async function site(){
   let p=await open('./');
-  check('the first visit shows the start screen',await until(()=>!p.$('start').hidden)&&p.text('board')==='No board yet',p.text('board'));
+  check('the first visit shows the start screen',await until(()=>!p.$('start').hidden)&&p.text('board')==='No board yet'&&!p.$('closeBtn').offsetWidth,p.text('board'));
   p.$('layout').querySelector('[data-v=only]').click();const sr=p.$('startDemo').getBoundingClientRect();check('Show demo can be seen in the table layout',sr.height>30&&sr.bottom<800,sr.bottom);p.$('layout').querySelector('[data-v=steps]').click();
   p.$('startDemo').click();check('Show demo opens the demo board',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));
   check('a part is selected',/^[A-Z]+\d+$/.test(p.text('ref')),p.text('ref'));
@@ -233,9 +233,13 @@ async function site(){
   check('the portable page shows the start screen',await until(()=>!p.$('start').hidden),p.text('board'));check('the portable page has no website links',!p.$('demoBtn')&&!p.$('startDemo'));p.f.remove();
   p=await open('./');await until(()=>!p.$('start').hidden);{const t=new p.f.contentWindow.DataTransfer();t.items.add(new p.f.contentWindow.File([await(await fetch('__small')).arrayBuffer()],'small.kicad_pcb'));p.$('pcbFile').files=t.files;p.$('pcbFile').dispatchEvent(new p.f.contentWindow.Event('change'))}
   await until(()=>/small.*6 parts/.test(p.text('board')));check('an own board hides Show demo',p.$('start').hidden);p.$('demoBtn').click();await until(()=>/^pic_/.test(p.text('board')));p.f.remove();
-  p=await open('./');check('the next visit opens the last own board, not the demo',await until(()=>/small.*6 parts/.test(p.text('board')))&&p.$('start').hidden,p.text('board'));p.f.remove();
+  p=await open('./');check('the next visit opens the last own board, not the demo',await until(()=>/small.*6 parts/.test(p.text('board')))&&p.$('start').hidden,p.text('board'));
+  p.$('ok').click();const tk=p.text('total');p.$('closeBtn').click();await until(()=>!p.$('msg').hidden);check('Close board goes back to the start screen',!p.$('start').hidden&&p.text('board')==='No board yet'&&!p.$('closeBtn').offsetWidth&&p.$('shareBtn').disabled&&p.$('printTop').disabled,p.text('board'));
+  p.$('msg').lastElementChild.click();check('closing can be undone, with its ticks',/small.*6 parts/.test(p.text('board'))&&p.text('total')===tk&&/^1 of/.test(tk),tk+' / '+p.text('total'));await sleep(200);p.f.remove();
+  p=await open('./');check('an undone close still reopens the board',await until(()=>/small.*6 parts/.test(p.text('board'))),p.text('board'));p.$('closeBtn').click();await until(()=>!p.$('msg').hidden);await sleep(200);p.f.remove();
+  p=await open('./');check('a closed board does not come back',await until(()=>!p.$('start').hidden)&&p.text('board')==='No board yet',p.text('board'));p.f.remove();
   p=await open('__launcher.html');
-  check('the launcher page loads board and BOM',await until(()=>/\d+ parts, BOM added/.test(p.text('board'))),p.text('board'));check('only BOM parts are counted',/of 3 placed/.test(p.text('total')),p.text('total'));
+  check('the launcher page loads board and BOM',await until(()=>/\d+ parts, BOM added/.test(p.text('board'))),p.text('board'));check('a launcher page has no Close button',p.$('closeBtn').hidden);check('only BOM parts are counted',/of 3 placed/.test(p.text('total')),p.text('total'));
   p.f.remove();
 }
 </script>"""
