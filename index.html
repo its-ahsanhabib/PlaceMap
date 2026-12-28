@@ -5,8 +5,19 @@
 <title>PlaceMap - pick and place helper</title>
 <meta name="claude:search" content="A hand-assembly helper for circuit boards. Open an Altium or KiCad project folder, or one .PcbDoc or .kicad_pcb file, pick a component from the list, and every place it goes lights up on the board. Step through each location with a crosshair and close-up, and tick parts off as placed. Dark green board on a full-height map with a parts list beside it. Also called interactive BOM, iBOM, placement viewer, manual pick and place.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<meta name="description" content="Interactive hand-assembly helper for Altium and KiCad boards. Pick a part, see every place it goes, and tick it off as you solder.">
+<meta name="theme-color" content="#10593a">
+<!-- web -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<!-- /web -->
 <style>
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(fonts/barlow-400.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:500;font-display:swap;src:url(fonts/barlow-500.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(fonts/barlow-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-semi-condensed-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-semi-condensed-700.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1410);--ink:light-dark(#0e1a14,#eaf3ee);--soft:light-dark(#51635a,#9db3a7);--line:light-dark(#d5ded9,#25352d);--sel:light-dark(#fff3a8,#3b3a12);--field:light-dark(#f1f5f3,#15211b);--deep:#08160f;--hot:#ffe600;--same:#ff4fa8;--go:light-dark(#0b6b43,#3ecf8e);--goink:light-dark(#ffffff,#04150c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -46,6 +57,10 @@ header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var
 #start h2{font-size:34px}#start p{margin:0;max-width:46ch;color:#b9cfc3}
 #start .file{background:var(--hot);color:#111;border-color:var(--hot);font-weight:600}
 #drop{position:absolute;inset:0;background:#08160fe6;color:#fff;display:grid;place-items:center;font-size:24px;text-align:center;padding:20px;border:4px dashed var(--hot);z-index:5}
+#about{max-width:min(520px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px 24px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#about::backdrop{background:#08160fb0}
+#about h2{font-size:28px}#about h3{margin:18px 0 4px;font-size:16px}#about p{margin:6px 0}#about a{color:var(--go)}
+#about .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{color:inherit;text-decoration:none}
 </style>
 <div class="app">
 <header>
@@ -54,6 +69,7 @@ header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var
   <label class="file dir">Open project folder<input type="file" id="dirFile" webkitdirectory multiple></label>
   <label class="file">Open PCB file<input type="file" id="pcbFile" accept=".pcbdoc,.kicad_pcb,.PcbDoc"></label>
   <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt"></label>
+  <button id="aboutBtn">About</button>
 </header>
 <main class="map" id="map">
   <canvas id="cv" aria-label="Board map. Drag to move, scroll to zoom, click a part to select it."></canvas>
@@ -108,8 +124,23 @@ aside{display:grid;grid-template-rows:auto auto minmax(0,1fr);border-left:1px so
   <section id="list"></section>
 </aside>
 </div>
+<dialog id="about" aria-labelledby="aboutT">
+  <h2 id="aboutT">PlaceMap</h2>
+  <p>A hand-assembly helper for Altium and KiCad boards. Your files are read in this browser and are never uploaded.</p>
+  <h3>Credits</h3>
+  <p>Created by <b>Erfan Mahmud Tushar</b> (<a href="https://github.com/TheSnowFall" target="_blank" rel="noopener">@TheSnowFall</a>), who kindly handed this version over to be developed further. Thank you!</p>
+  <p>Inspired by <a href="https://github.com/openscopeproject/InteractiveHtmlBom" target="_blank" rel="noopener">InteractiveHtmlBom</a>.</p>
+  <!-- web -->
+  <h3>Demo board</h3>
+  <p>PIC programmer from the <a href="https://gitlab.com/kicad/code/kicad/-/tree/master/demos" target="_blank" rel="noopener">KiCad demos</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p>
+  <div class="row"><button id="demoBtn">Open the demo board</button></div>
+  <h3>Use it without this website</h3>
+  <p>Put the launcher in your project folder and double-click it to open the board and BOM together (Windows). The portable page is one file for any computer.</p>
+  <div class="row"><a class="file" href="PlaceMap.bat" download>Launcher (.bat)</a><a class="file" href="PlaceMap_portable.html" download>Portable page (.html)</a></div>
+  <!-- /web -->
+  <form method="dialog" class="row"><button class="go">Close</button></form>
+</dialog>
 <div id="drop" hidden>Drop your project folder, PCB file or BOM here</div>
-<script id="sample" type="application/json"></script>
 <!-- PlaceMap.bat fills this with the files of its own folder: one line each, path|time|content in base64. -->
 <script id="proj" type="text/plain">@@PROJECT@@</script>
 
@@ -503,7 +534,7 @@ $('hideDone').onchange=$('onlyBom').onchange=()=>B&&list();
 $('q').oninput=()=>{if(!B)return;const q=$('q').value.trim().toLowerCase(),p=q&&B.parts.find(p=>p.r.toLowerCase()===q);
   if(p){const g=groups.find(g=>g.ps.includes(p));if(bom&&!g.inBom)$('onlyBom').checked=false;pick(g,p)}else{const g=q&&groups.find(g=>String(g.n).toLowerCase()===q);g?pick(g):list()}};
 $('reset').onclick=()=>{if(!B)return;const old=[...done];done.clear();saveDone();const g=visible()[0];g?pick(g):show();say('All ticks cleared for the next board.',()=>{done=new Set(old);saveDone();show()})};
-addEventListener('keydown',e=>{if(!B||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input[type=search]'))return;
+addEventListener('keydown',e=>{if(!B||$('about').open||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input[type=search]'))return;
   const k=e.key;if(k==='ArrowRight')step(1);else if(k==='ArrowLeft')step(-1);else if(k===' '){if(e.target.matches('input'))return;mark()}else if(k==='f')$('sT').getAttribute('aria-pressed')==='true'?$('sB').click():$('sT').click();else if(k==='r')$('rot').click();else return;e.preventDefault()});
 addEventListener('keyup',e=>{if(e.key===' '&&e.target.matches('button'))e.preventDefault()});
 
@@ -571,6 +602,14 @@ addEventListener('drop',async e=>{e.preventDefault();const dropped=[...e.dataTra
     if(!out.length){$('board').textContent=B?B.name:'No board yet';return say('The browser did not allow reading this dropped folder. Use the Open project folder button.')}
     return openFolder(out)}
   const fs=dropped.sort((a,b)=>/\.(xlsx|csv|tsv|txt)$/i.test(a.name)-/\.(xlsx|csv|tsv|txt)$/i.test(b.name));for(const f of fs)await open(f)});
+$('aboutBtn').onclick=()=>$('about').showModal();
+/* The website has a demo board. The launcher and portable page do not. */
+async function demo(){
+  const f='pic_programmer.kicad_pcb',a=await fetch('demo/'+f);if(!a.ok)throw Error('The demo board could not be loaded.');
+  const b=PlaceMap.readPcb(await a.arrayBuffer(),f);proj=null;selects();$('q').value='';load(b,null);say('This is a demo board. Open your own project with the buttons at the top.')
+}
+if($('demoBtn'))$('demoBtn').onclick=()=>{$('about').close();demo().catch(x=>say(x.message))};
+if($('demoBtn')&&location.protocol!=='file:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(x=>console.warn(x));
 let was=0;const ro=new ResizeObserver(()=>{const w=cv.clientWidth+'x'+cv.clientHeight;if(w!==was){was=w;fit()}else draw()});ro.observe(cv);
 if(document.fonts)document.fonts.ready.then(draw);
 
@@ -579,7 +618,7 @@ if(document.fonts)document.fonts.ready.then(draw);
   if(pj&&!pj.startsWith('@@')){const bin=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
     return openFolder(pj.split(/\s+/).map(l=>{const[a,t,c]=l.split('|'),path=new TextDecoder().decode(bin(a)).replace(/\\/g,'/'),f=new File([bin(c)],path.split('/').pop(),{lastModified:+t});f.path=path;return f}))}
   const l=await last();if(l&&l.board){try{return load(l.board,l.bom)}catch(x){console.error(x)}}
-  try{const t=$('sample').textContent.trim(),d=t?JSON.parse(t):location.protocol==='file:'?null:await(await fetch('board.json')).json();load(d.board,d.bom)}
+  try{if(!$('demoBtn')||location.protocol==='file:')throw 0;await demo()}
   catch{$('board').textContent='No board yet';$('start').hidden=false}
 })();
 }
