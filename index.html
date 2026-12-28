@@ -61,7 +61,7 @@ header h1{font-size:24px;margin-right:4px}
 #msg button{color:#08160f;background:#fff;border-color:#9db3a7}
 #layout button{border-color:var(--line);padding:0 11px;gap:7px;display:inline-flex;align-items:center}#layout button[aria-pressed=true]{border-color:var(--ink)}#layout svg{width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}#layout .f{fill:currentColor;stroke:none;opacity:.55}
 @media(max-width:1240px) and (min-width:821px){#layout span{display:none}}
-header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+header select{min-height:44px;max-width:min(200px,100%);padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 /* With no board open, the start screen takes the whole window in every layout. */
 .app[data-layout]:has(#start:not([hidden])){grid-template:auto minmax(0,1fr)/minmax(0,1fr)!important}.app:has(#start:not([hidden])) .map{display:block!important}.app:has(#start:not([hidden])) :is(aside,#spMain,#layout){display:none!important}
 #start{position:absolute;inset:0;overflow:auto;display:grid;place-content:safe center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#eaf3ee;background:var(--deep)}
@@ -78,10 +78,10 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
 <div class="app" data-layout="steps">
 <header>
   <h1>PlaceMap</h1><span id="board">Loading board…</span>
-  <select id="pcbSel" aria-label="Board in this project" hidden></select><select id="bomSel" aria-label="BOM in this project" hidden></select>
+  <select id="pcbSel" aria-label="Board in this project" hidden></select><select id="bomSel" aria-label="BOM in this project" hidden></select><select id="varSel" aria-label="Assembly variant" title="Assembly variant" hidden></select>
   <div class="seg" id="layout" role="group" aria-label="Layout"><button data-v="steps" title="Step by step" aria-label="Step by step"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M13 1v14"/><path class="f" d="M2 2h10v12H2z"/></svg><span>Steps</span></button><button data-v="right" title="Table beside board" aria-label="Table beside board"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M9 1v14M11 5h6M11 8h6M11 11h6"/><path class="f" d="M2 2h6v12H2z"/></svg><span>Beside</span></button><button data-v="below" title="Table below board" aria-label="Table below board"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M1 8h18M3 10.5h14M3 13h14"/><path class="f" d="M2 2h16v5H2z"/></svg><span>Below</span></button><button data-v="only" title="Table only" aria-label="Table only"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="1.5"/><path d="M3 5h14M3 8h14M3 11h14"/></svg><span>Table</span></button></div>
   <label class="file dir">Open project folder<input type="file" id="dirFile" webkitdirectory multiple></label>
-  <label class="file">Open PCB file<input type="file" id="pcbFile" multiple accept=".pcbdoc,.kicad_pcb,.PcbDoc,.brd,.fbrd,.json,.zip,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.drd,.xln,.txt,.csv,.xlsx,.pos,.mnt,.mnb"></label>
+  <label class="file">Open PCB file<input type="file" id="pcbFile" multiple accept=".pcbdoc,.kicad_pcb,.PcbDoc,.brd,.fbrd,.json,.zip,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.drd,.xln,.txt,.csv,.xlsx,.pos,.mnt,.mnb,.PrjPcb,.prjpcb"></label>
   <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt,.pos,.mnt,.mnb"></label>
   <button id="shareBtn" disabled>Share</button><button id="aboutBtn">About</button>
 </header>
@@ -200,6 +200,7 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
   <h2 id="aboutT">PlaceMap</h2>
   <p>A hand-assembly helper for circuit boards. Your files are read in this browser and are never uploaded.</p>
   <p>Opens Altium <b>.PcbDoc</b>, KiCad <b>.kicad_pcb</b>, Eagle and Fusion <b>.brd</b> / <b>.fbrd</b>, EasyEDA Standard <b>.json</b> and InteractiveHtmlBom generic <b>.json</b>.</p>
+  <p>For an Altium project with <b>variants</b>, open the project folder, or open the <b>.PrjPcb</b> file after the board. Then choose the variant at the top.</p>
   <p>For any other program, open its <b>Gerber and drill files</b> together with the <b>pick-and-place file</b>, loose or in a zip. If the Gerber files do not name their parts, pads are matched to parts by position. Check a few parts first, and note that pin 1 is not marked then.</p>
   <h3>Credits</h3>
   <p>Created by <b>Erfan Mahmud Tushar</b> (<a href="https://github.com/TheSnowFall" target="_blank" rel="noopener">@TheSnowFall</a>), who kindly handed this version over to be developed further. Thank you!</p>
@@ -346,7 +347,7 @@ function altium(buf,name){
   const mil=s=>{const v=parseFloat(s)||0;return /mm\s*$/i.test(s)?v:v*.0254};
   {const c=st('Components6/Data'),d=view(c);let o=0;
    while(o+4<=c.length){const n=d.getUint32(o,true)&0xFFFFFF;o+=4;const p=props(latin.decode(c.subarray(o,o+n)));o+=n;
-    parts.push({r:p.SOURCEDESIGNATOR||'',v:'',f:p.PATTERN||'',d:p.SOURCEDESCRIPTION||'',lib:p.SOURCELIBREFERENCE||'',s:p.LAYER==='BOTTOM'?'B':'T',x:r3(mil(p.X||'')),y:r3(-mil(p.Y||'')),a:parseFloat(p.ROTATION)||0,pads:[],silk:[]})}}
+    parts.push({r:p.SOURCEDESIGNATOR||'',v:'',f:p.PATTERN||'',d:p.SOURCEDESCRIPTION||'',lib:p.SOURCELIBREFERENCE||'',u:p.SOURCEUNIQUEID||'',s:p.LAYER==='BOTTOM'?'B':'T',x:r3(mil(p.X||'')),y:r3(-mil(p.Y||'')),a:parseFloat(p.ROTATION)||0,pads:[],silk:[]})}}
   const records=(file,fn)=>{const c=st(file),d=view(c);let o=0;while(o+4<=c.length){const n=d.getUint32(o,true)&0xFFFFFF;o+=4;fn(props(latin.decode(c.subarray(o,o+n))));o+=n}};
   records('Nets6/Data',p=>nets.push(p.NAME||''));
   const polyNet=[];records('Polygons6/Data',p=>polyNet.push(p.NET==null?NO:+p.NET));
@@ -452,6 +453,22 @@ function kicad(text,name){
     const ks=Object.keys(pr).filter(k=>pr[k]),code=ks.find(k=>/lcsc|jlc/.test(k))||ks.find(k=>/mpn|part.?n/.test(k));
     parts.push({r:ref,v:pr.value||'',f:String(fp[1]).replace(/^.*:/,''),d:pr.description||'',n:code?pr[code]:'',e:ex,s:layer(fp)==='B.Cu'?'B':'T',x:r3(x),y:r3(y),a,pads,silk:sk,...(/\bdnp\b/.test(attr)?{dnp:1}:{}),...(/\bsmd\b/.test(attr)?{m:'S'}:/\bthrough_hole\b/.test(attr)?{m:'H'}:{})})}
   return finish({name,kind:'KiCad',outline:chain(edge),parts,silk,txt,free,nets,tracks,vias,zones});
+}
+
+/* Assembly variants of an Altium project file (.PrjPcb): parts left out (Kind 1) and parts with another value (Kind 2). */
+function variants(t){
+  const get=(s,k)=>(new RegExp('^'+k+'=(.*)$','mi').exec(s)||[])[1]?.trim()||'',list=[];
+  for(const m of t.replace(/\r/g,'').matchAll(/^\[ProjectVariant\d+\]\n([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)){const s=m[1],out=[],alt=[];
+    for(const l of s.matchAll(/^Variation\d+=(.*)$/gm)){const p=props(l[1]),x={r:p.DESIGNATOR||'',u:p.UNIQUEID||''};if(p.KIND==='1')out.push(x);else if(p.KIND==='2')alt.push({...x,v:(p.ALTERNATEPART||'').trim(),e:{}})}
+    for(const l of s.matchAll(/^ParamVariation(\d+)=(.*)$/gm)){const p=props(l[2]),r=get(s,'ParamDesignator'+l[1]),k=p.PARAMETERNAME,v=p.VARIANTVALUE||'';if(!r||!k)continue;let a=alt.find(a=>a.r===r);if(!a)alt.push(a={r,u:'',v:'',e:{}});if(/^comment$/i.test(k)){if(v)a.v=v}else a.e[k]=v}
+    list.push({name:get(s,'Description')||'Variant '+(list.length+1),out,alt})}
+  return{list,current:get(t,'CurrentVariant'),docs:[...t.matchAll(/^DocumentPath=(.*\.PcbDoc)\s*$/gmi)].map(m=>m[1].trim().replace(/^.*[\\/]/,'').toLowerCase())};
+}
+/* Ties the variants to the parts of a board, by the ID Altium gives each part, or else by name. */
+function addVariants(b,v){
+  const by=k=>{const m=new Map();for(const p of b.parts)if(p[k]){const q=p[k].toUpperCase();(m.get(q)||m.set(q,[]).get(q)).push(p)}return m},U=by('u'),R=by('r'),find=x=>U.get(x.u.toUpperCase())||R.get(x.r.toUpperCase())||[];
+  const list=v.list.map(x=>({name:x.name,out:x.out.flatMap(find).map(p=>p.id),alt:Object.fromEntries(x.alt.flatMap(a=>find(a).map(p=>[p.id,{v:a.v,e:a.e,n:partCode(a.e)}])))})).filter(x=>x.out.length||Object.keys(x.alt).length);
+  if(list.length)b.variants={list,on:list.findIndex(x=>x.name===v.current)};return list.length;
 }
 
 /* ---------- Shared by the Eagle, EasyEDA and iBOM readers ---------- */
@@ -717,8 +734,8 @@ function gerber(t){
       else if(m=/^SR(?:X(\d+)Y(\d+)I([-\d.]+)J([-\d.]+))?/.exec(w)){ends();if(m[1]&&m[1]*m[2]>1&&m[1]*m[2]<400)sr={nx:+m[1],ny:+m[2],dx:m[3]*u,dy:m[4]*u,at:{f:to.f.length,l:to.l.length,r:to.r.length}}}
       else if(m=/^ABD(\d+)/.exec(w)){const b={f:[],l:[],r:[]};AP[+m[1]]={block:b,fn};ab.push(to);to=b}else if(w==='AB')to=ab.pop()||out;
       else word(w)}};
-  for(let i=0;i<t.length;){if(t[i]==='%'){let j=t.indexOf('%',i+1);if(j<0)j=t.length;command(t.slice(i+1,j).replace(/[\r\n]/g,''));i=j+1}
-    else{const j=t.indexOf('*',i),k=t.indexOf('%',i);let e=j<0?t.length:j;if(k>=0&&k<e){i=k;continue}const w=t.slice(i,e).trim();if(w){if(/^M0?2|^M00/.test(w))break;word(w)}i=e+1}}
+  for(let i=0,k=-2;i<t.length;){if(t[i]==='%'){let j=t.indexOf('%',i+1);if(j<0)j=t.length;command(t.slice(i+1,j).replace(/[\r\n]/g,''));i=j+1}
+    else{const j=t.indexOf('*',i);if(k!==-1&&k<i)k=t.indexOf('%',i);let e=j<0?t.length:j;if(k>=0&&k<e){i=k;continue}const w=t.slice(i,e).trim();if(w){if(/^M0?2|^M00/.test(w))break;word(w)}i=e+1}}
   ends();return out;
 }
 /* A drill file as [{x,y,d,l(length of a slot),q(plated 1/0/null),via}]. Files without decimal points do not always say how to read them, so fmt can say it. */
@@ -745,7 +762,7 @@ function drill(t,name,fmt){
 function places(sheets,name,text=''){
   const nm=name.replace(/^.*\//,''),fileSide=/bot|back|\.mnb$/i.test(nm)?'B':/top|front|\.mnt$/i.test(nm)?'T':'',num=s=>{let m=/^\s*([-+]?[\d.,]+(?:e[-+]?\d+)?)\s*(mm|mils?|in(?:ch)?|")?\s*$/i.exec(s??'');if(!m)return null;let v=m[1];if(v.includes(',')&&!v.includes('.'))v=v.replace(',','.');v=+v.replace(/,/g,'');return isFinite(v)?{v,u:m[2]?/^mm/i.test(m[2])?1:/^mil/i.test(m[2])?.0254:25.4:0}:null};
   const said=/units?(?: used)?\s*[:=]\s*(mm|mil|inch|in\b|metric|imperial)/i.exec(text.slice(0,3000)),unit=s=>/mm|metric/i.test(s)?1:/mil/i.test(s)?.0254:/inch|\bin\b/i.test(s)?25.4:0;
-  const make=(rows,C,H)=>{const out=[];let u=0;for(const r of rows){const g=String(r[C.r]??'').trim(),x=num(r[C.x]),y=num(r[C.y]);if(!g||!x||!y||/\s/.test(g))continue;u=u||x.u;
+  const make=(rows,C,H)=>{const out=[];let u=0;for(const r of rows){const g=String(r[C.r]??'').trim(),x=num(r[C.x]),y=num(r[C.y]);if(!g||!x||!y)continue;u=u||x.u;
       const z=String(r[C.s]??'').trim(),e={};for(const c of C.more||[]){const v=String(r[c]??'').trim();if(v)e[H[c]]=v}
       out.push({r:g,v:String(r[C.v]??'').trim(),f:String(r[C.f]??'').trim(),d:String(r[C.d]??'').trim(),e,n:partCode(e),s:/^(b|2$|solder)/i.test(z)||/bottom/i.test(z)?'B':/^(t|f|1$|comp)/i.test(z)||/top/i.test(z)?'T':fileSide||'T',x:x.v,y:y.v,a:num(String(r[C.a]??'').replace(/[°\s]|deg.*/gi,''))?.v||0})}
     return out.length?{rows:out,u:u||unit(H?.[C.x]||'')||(said?unit(said[1]):0),sided:C.s>=0||!!fileSide}:null};
@@ -764,7 +781,7 @@ async function readPlaces(buf,name){
   /* Columns set out with spaces. Cells with spaces inside are cut where the headings start. */
   const ls=t.split(/\r?\n/),cut=l=>(l.match(/"[^"]*"|\S+/g)||[]).map(x=>x.replace(/^"|"$/g,''));
   const k=ls.findIndex(l=>/^\W*(designator|ref|name|component)/i.test(l)&&/x/i.test(l)&&/y/i.test(l));let rows=ls.map(cut);
-  if(k>=0){const hd=ls[k].replace(/^#\s?/,m=>' '.repeat(m.length)),at=[...hd.matchAll(/\S+(?: \S+)*/g)].map(m=>[m.index,m[0]]);if(cut(hd).length===at.length||at.length>4)
+  if(k>=0){const hd=ls[k].replace(/^#\s?/,m=>' '.repeat(m.length)),at=[...hd.matchAll(/"[^"]*"|\b(?:mid|cent(?:er|re)|ref|pad|pos|loc) [xy]\b|\S+/gi)].map(m=>[m.index,m[0]]);
     rows=[at.map(a=>a[1].replace(/"/g,'')),...ls.slice(k+1).map(l=>{const c=cut(l);return c.length===at.length?c:at.map((a,i)=>l.slice(a[0],at[i+1]?.[0]).replace(/"/g,'').trim())})]}
   return places([rows],name,t);
 }
@@ -802,7 +819,7 @@ function align(rows,pads){
 function pinsOf(p){const f=p.f.toUpperCase();let m;
   if(m=/(?:^|[^\d])(\d{1,2})X(\d{1,2})(?:[^\d.]|$)/.exec(f))if(/HEAD|CONN|PIN|SOCK|JST|HDR/.test(f))return[m[1]*m[2],2];
   if(m=/(?:SO|QF|SON|DFN|DIP|BGA|LCC)[A-Z]*\d+P\d+X\d+.*-(\d+)[A-Z]*$/.exec(f))return[+m[1],m[1]>7&&/QF|SON|DFN|-\d+V/.test(f)?1:0];
-  if(m=/(?:SOIC|SOP|SO|DIP|PDIP|SOIJ|MSOP|SOT-?23|SOT-?363|SC-?70|TO-?220|TO-?92|QFN|DFN|SON|QFP|LCC|BGA)[A-Z]*[-_]?(\d{1,3})(?=[^\d.X]|$)/.exec(f)){const n=+m[1];if(n>=3&&n<400&&!/SOT-?23$/.test(f)&&!/^(223|323|363|143|89)$/.test(m[1])&&n!==23)return[n,n>7?1:0]}
+  if(m=/(?:SOIC|SOP|SO(?!D|T)|DIP|PDIP|SOIJ|MSOP|SOT-?23|SOT-?363|SC-?70|TO-?220|TO-?92|QFN|DFN|SON|QFP|LCC|BGA)[A-Z]*[-_]?(\d{1,3})(?=[^\d.X]|$)/.exec(f)){const n=+m[1];if(n>=3&&n<400&&!/SOT-?23$/.test(f)&&!/^(223|323|363|143|89)$/.test(m[1])&&n!==23)return[n,n>7?1:0]}
   if(m=/SOT-?23-(\d)(?!\d)/.exec(f))return[+m[1],0];
   if(/SOT-?23(?!-?[568])|SOT-?323/.test(f))return[3,0];
   if(/^(R|C|L|FB)\d/i.test(p.r)&&!/ARRAY|NETWORK|\dX(0?201|0?402|0?603|0?805|1206)|SOT|SIP|DIP|COMMON|CMC|TRANSF/.test(f)||/LED_D\d|LED-TH|(^|[^A-Z])DO-?\d/.test(f))return[2,0];
@@ -828,6 +845,8 @@ function match(ps,pads){
   const count=new Map(),pitch=(e,c)=>Math.min(...near.near(e.x,e.y,5.2).filter(o=>o!==e&&own.get(o)===c&&alike(o,e)).map(o=>Math.hypot(o.x-e.x,o.y-e.y)));for(const c of own.values())count.set(c,(count.get(c)||0)+1);
   for(let more=true;more;){more=false;for(const e of pads)if(!own.has(e)){const o=near.near(e.x,e.y,5.2).filter(o=>own.has(o)&&o.s===e.s&&alike(o,e)).sort((a,b)=>Math.hypot(a.x-e.x,a.y-e.y)-Math.hypot(b.x-e.x,b.y-e.y))[0],c=o&&own.get(o);
     if(c&&c.pins!==2&&(!c.pins||count.get(c)<c.pins)&&count.get(c)>1&&Math.hypot(o.x-e.x,o.y-e.y)<1.1*pitch(o,c)){own.set(e,c);count.set(c,count.get(c)+1);more=true}}}
+  /* A pad on the other side only, right under a part that has none: some programs list such parts on the top. It is soldered where the pad is. */
+  const got=new Set(own.values());for(const c of cand)if(!got.has(c)){const e=near.near(c.p.x,c.p.y,.15).find(e=>!own.has(e));if(e){own.set(e,c);if(e.s!=='A')c.p.s=e.s}}
   for(const[e,c]of own){e.own=c.p;c.p.pads.push(e.d)}
 }
 
@@ -908,7 +927,7 @@ async function zipFiles(f){
   for(const k of Object.keys(z).slice(0,2000)){if(/\/$|(^|\/)(__MACOSX|\.)/.test(k))continue;try{const x=new File([await z[k](true)],k.replace(/^.*[/\\]/,''),{lastModified:f.lastModified});x.path=top+k.replace(/\\/g,'/');out.push(x)}catch{}}
   return out;
 }
-const LAYER=/\.(g[a-z]{2}|g[a-z]?\d+|gbr|ger|gerber|art|pho|cmp|sol|plc|pls|stc|sts|oln|drl|drd|xln|exc|ncd?|tap)$/i, TABLE=/\.(xlsx|csv|tsv|txt|pos|mnt|mnb|rpt|xy|xyrs)$/i;
+const LAYER=/\.(gm|g[a-z]{2}|g[a-z]?\d+|gbr|ger|gerber|art|pho|cmp|sol|plc|pls|stc|sts|oln|drl|drd|xln|exc|ncd?|tap)$/i, TABLE=/\.(xlsx|csv|tsv|txt|pos|mnt|mnb|rpt|xy|xyrs)$/i;
 /* Groups Gerber and drill files by folder and gives each group the placement tables closest to it. */
 async function gerberSets(files){
   const at=f=>(f.path||f.webkitRelativePath||f.name).replace(/[^/]*$/,''),near=(a,b)=>{const p=a.split('/'),q=b.split('/');let n=0;while(n<p.length-1&&p[n]===q[n])n++;return n},g=new Map(),drills=[],tabs=[];
@@ -922,7 +941,9 @@ async function gerberSets(files){
   const copper=[...g].filter(([,l])=>l.some(x=>x.k==='c')),rest=[...g].filter(([,l])=>!l.some(x=>x.k==='c')).flatMap(([d,l])=>l.map(x=>({...x,d})));
   for(const[d,l]of copper){let n=l[0].name.replace(/\.[^.]*$/,'');for(const x of l)while(!x.name.startsWith(n))n=n.slice(0,-1);n=n.replace(/[-_. ]+(f|b)?$/i,'');if(n.length<3||/^gerber$/i.test(n))n=d.split('/').filter(Boolean).pop()||'Gerber board';
     sets.push({name:n,set:[...l,...(drills.length?closest(drills,d):[]),...(rest.length?closest(rest,d):[])],tabs:tabs.length?closest(tabs,d):[],lastModified:Math.max(...l.map(x=>x.f.lastModified))})}
-  return{sets,tabs};
+  /* The same files are often there twice, loose and zipped. */
+  const seen=new Set(),one=sets.filter(s=>{const k=s.set.map(x=>x.text.length+x.text.slice(-3000)).sort().join('\n');return!seen.has(k)&&seen.add(k)});
+  return{sets:one,tabs};
 }
 
 /* ---------- BOM: .xlsx or .csv ---------- */
@@ -977,7 +998,7 @@ async function readPcb(buf,name){const b=new Uint8Array(buf);
     if(d.pcbdata)return ibom(d,name);const e=findEasy(d);if(e)return easyeda(e,name);throw Error('No board was found in this JSON file. EasyEDA Pro files are not supported.')}
   if(/\.brd$/i.test(name))throw Error('This .brd file is not in a readable format. Eagle: save it with Eagle 6 or newer. Allegro: export it to iBOM JSON first.');
   throw Error('Not a board file this page knows. See About for the list.')}
-return{readPcb,gerberBoard,gerberSets,zipFiles,readPlaces,isGerber,isDrill,decode,LAYER,readBom,natural,isBoardJson};
+return{readPcb,variants,addVariants,gerberBoard,gerberSets,zipFiles,readPlaces,isGerber,isDrill,decode,LAYER,readBom,natural,isBoardJson};
 })();
 if(typeof module!=='undefined')module.exports=PlaceMap;
 </script>
@@ -1037,7 +1058,7 @@ function load(board,rows,fresh){
   src=new Set((store.get(srcKey())||[]).filter(i=>byId[i]));
   buildGroups();buildLayers();setNet(-1);menus();rot=0;
   const n=s=>B.parts.filter(p=>p.s===s&&(!bom||info.get(p).line>=0)).length;side=n('B')>n('T')?'B':'T';
-  fit();$('board').textContent=B.name+', '+B.parts.length+' parts'+(bom?', BOM added':'');
+  variantList();fit();$('board').textContent=B.name+', '+B.parts.length+' parts'+(bom?', BOM added':'');
   const g=visible()[0];if(g)pick(g,null,true);else{grp=cur=null;show()}
   if(fresh)keep({board:B,bom});
 }
@@ -1046,8 +1067,9 @@ const DNP=/(^|[\s,;/_(-])(DNP|DNI|DNF|do not (place|populate|fit))($|[\s,;/_)-])
 /* SMD or through-hole: KiCad says so; otherwise count the pads, so an SMD connector with a few holes stays SMD. */
 const mount=p=>p.m||(p.pads.length&&p.pads.filter(d=>d[7]).length*2>=p.pads.length?'H':'S');
 function buildInfo(){
-  info=new Map();const byRef={};for(const p of B.parts)(byRef[p.r.toLowerCase()]??=[]).push(p);
-  const put=(p,line,o)=>info.set(p,{line,v:o.v||p.v,f:o.f||p.f,d:o.d||p.d,n:o.n||(line<0?p.n:'')||'',e:{...p.e,...o.e},dnp:!!(p.dnp||o.dnp||DNP.test(o.v||p.v)||DNP.test(p.r)),m:mount(p)});
+  info=new Map();const byRef={},V=B.variants?.list[B.variants.on],left=new Set(V?.out);for(const p of B.parts)(byRef[p.r.toLowerCase()]??=[]).push(p);
+  /* A part the chosen variant swaps has its own value; the BOM's part number belongs to the original. */
+  const put=(p,line,o)=>{const a=V?.alt[p.id];if(a)o={...o,v:a.v||o.v,n:a.n,e:{...o.e,...a.e},d:a.v?a.e.Description||' ':o.d};info.set(p,{line,alt:a?a.v+'|'+a.n:'',v:o.v||p.v,f:o.f||p.f,d:o.d||p.d,n:o.n||(line<0&&!a?p.n:'')||'',e:{...p.e,...o.e},dnp:!!(left.has(p.id)||p.dnp||o.dnp||DNP.test(o.v||p.v)||DNP.test(p.r)),m:mount(p)})};
   if(bom)bom.forEach((l,i)=>{for(const x of l.refs)for(const p of byRef[x.toLowerCase()]||[])if(!info.has(p))put(p,i,l)});
   for(const p of B.parts)if(!info.has(p))put(p,-1,{});
   fields=[...new Set(B.parts.flatMap(p=>Object.keys(info.get(p).e)))].sort(PlaceMap.natural);
@@ -1060,7 +1082,7 @@ function buildGroups(){
   $('mount').hidden=types.size<2;if(types.size<2)$('mount').value='';const only=$('mount').value;
   for(const p of B.parts){const o=info.get(p);if(hide&&o.dnp||only&&o.m!==only)continue;
     const by=prefs.group&&prefs.group.filter(k=>!k.startsWith('x:')||fields.includes(k.slice(2)));
-    const k=JSON.stringify([o.dnp,o.line>=0,...(by&&by.length?by.map(k=>field(p,k)):o.line>=0?[o.line]:[p.v,p.f])]);
+    const k=JSON.stringify([o.dnp,o.line>=0,...(by&&by.length?by.map(k=>field(p,k)):o.line>=0?[o.line,o.alt]:[o.v,p.f])]);
     if(!m.has(k))m.set(k,{ps:[],inBom:o.line>=0,dnp:o.dnp});m.get(k).ps.push(p)}
   groups=[...m.values()];for(const g of groups){for(const k of['v','f','d','n'])g[k]=uniq(g,k);g.v=g.v||g.f||'No value';g.ps=route(g.ps)}
   /* With a BOM, keep the order of its lines. */
@@ -1349,6 +1371,8 @@ addEventListener('keyup',e=>{if(e.key===' '&&e.target.matches('button'))e.preven
 async function open(f){
   if(!f)return;
   if(/\.json$/i.test(f.name)&&!PlaceMap.isBoardJson(await f.text())){if(!B)return say('Open the board first, then load the ticks.');try{loadTicks(await f.text())}catch(x){say(x.message)}return}
+  if(/\.prjpcb$/i.test(f.name)){if(!B)return say('Open the board first, then its project file.');const v=PlaceMap.variants(PlaceMap.decode(await f.arrayBuffer()));
+    if(!v.list.length)return say('This project file has no variants.');if(!PlaceMap.addVariants(B,v))return say('The variants in this project file do not match this board.');load(B,bom,true);return say(variantText())}
   proj=null;selects();const isBom=/\.(xlsx|csv|tsv|txt|xls)$/i.test(f.name);
   if(isBom||PLACES.test(f.name)){const t=pend||!B||!isBom?await PlaceMap.readPlaces(await f.arrayBuffer(),f.name).catch(()=>null):null;
     if(t){if(pend){pend.tabs=[...pend.tabs.filter(x=>x.name!==f.name),{...t,name:f.name}];return useSet(pend,B&&B.kind==='Gerber'&&B.name===pend.name?bom:null)}
@@ -1370,7 +1394,8 @@ let pend=null,held=[],opened=false;const PLACES=/\.(pos|mnt|mnb)$/i;
 async function openAll(l){
   opened=true;
   if(l.some(f=>/\.zip$/i.test(f.name)||PlaceMap.LAYER.test(f.name)))return openFolder(l);
-  for(const f of l.sort((a,b)=>/\.(xlsx|csv|tsv|txt)$/i.test(a.name)-/\.(xlsx|csv|tsv|txt)$/i.test(b.name)))await open(f);
+  const last=f=>/\.prjpcb$/i.test(f.name)?2:0;
+  for(const f of l.sort((a,b)=>last(a)-last(b)||/\.(xlsx|csv|tsv|txt)$/i.test(a.name)-/\.(xlsx|csv|tsv|txt)$/i.test(b.name)))await open(f);
 }
 function readSet(s){if(!s.tabs.length&&held.length)s.tabs=held;pend=s;const b=PlaceMap.gerberBoard(s.set,s.tabs,s.name);held=[];return b}
 function setText(b){const n=b.note,none=b.parts.filter(p=>!p.pads.length).length;
@@ -1388,6 +1413,16 @@ function selects(){
   $('pcbSel').hidden=!proj||proj.pcbs.length<2;$('bomSel').hidden=!proj||!proj.boms.length;
   if(proj){fill($('pcbSel'),proj.pcbs,proj.p);fill($('bomSel'),proj.boms.map(b=>b.f),proj.b,true)}
 }
+function variantList(){const V=B.variants,e=$('varSel');e.hidden=!V;e.textContent='';if(!V)return;e.append(new Option('No variant, all parts',-1));V.list.forEach((x,i)=>e.append(new Option('Variant: '+x.name,i)));e.value=V.on}
+function variantText(){const V=B.variants,x=V?.list[V.on];if(!V)return'';if(!x)return'This project has '+V.list.length+' variant'+(V.list.length>1?'s':'')+'. Choose one at the top.';const a=Object.keys(x.alt).length;
+  return'Variant '+x.name+': '+x.out.length+' left out'+(a?', '+a+' with another value':'')+'.'}
+$('varSel').onchange=e=>{B.variants.on=+e.target.value;e.target.blur();load(B,bom,true);say(variantText())};
+/* The project file that lists this board; one in the same folder first. */
+async function findVariants(b,f,files){
+  if(!files.length)return;const dir=p=>p.replace(/[^/\\]*$/,''),l=[];
+  for(const x of files)try{const v=PlaceMap.variants(PlaceMap.decode(await x.arrayBuffer()));if(v.list.length)l.push({v,same:dir(where(x))===dir(where(f)),has:v.docs.includes((f.set?f.name+'.PcbDoc':f.name).toLowerCase())})}catch(x){console.warn(x)}
+  const hit=l.filter(x=>x.has).sort((a,b)=>b.same-a.same)[0]||(f.set&&l.length===1&&files.length===1?l[0]:null);if(hit)PlaceMap.addVariants(b,hit.v);
+}
 async function openFolder(files){
   opened=true;$('board').textContent='Looking for a board…';let tables=new Set();const skip=/(^|\/)(history|__previews|\.git|node_modules|[^/]*-backups)\/|(^|\/)(~\$|_autosave-)|-save\.kicad_pcb$/i,newest=(a,b)=>b.lastModified-a.lastModified;
   let ok=files.filter(f=>!skip.test(where(f)));const native=()=>ok.filter(f=>/\.(pcbdoc|kicad_pcb|f?brd)$/i.test(f.name));let pcbs=native();
@@ -1399,16 +1434,16 @@ async function openFolder(files){
   if(!pcbs.length){$('board').textContent=B?B.name:'No board yet';return say('No board or Gerber files were found here.')};
   const sheets=ok.filter(f=>/\.(xlsx|csv)$/i.test(f.name)&&f.size<5e6&&!/pick|place|centroid|cpl|[-_]pos\b|[-_]pos\.|top-pos|bottom-pos/i.test(f.name)&&!tables.has(f.name)).sort((a,b)=>/bom/i.test(b.name)-/bom/i.test(a.name)||newest(a,b)).slice(0,40),read=[];
   for(const f of sheets){try{read.push({f,rows:await PlaceMap.readBom(await f.arrayBuffer())})}catch{}}
-  proj={pcbs,all:read,boms:[],p:0,b:''};await useBoard(0);
+  proj={pcbs,all:read,boms:[],p:0,b:'',prjs:ok.filter(f=>/\.prjpcb$/i.test(f.name)&&f.size<2e7).slice(0,40)};await useBoard(0);
 }
 async function useBoard(i){
   const P=proj,f=P.pcbs[i];$('board').textContent='Reading '+f.name+'…';await new Promise(r=>setTimeout(r,30));
-  try{let b;if(f.set)b=readSet(f);else{b=await PlaceMap.readPcb(await f.arrayBuffer(),f.name);pend=null;held=[]}const have=new Set(b.parts.map(p=>p.r.toLowerCase()));
+  try{let b;if(f.set)b=readSet(f);else{b=await PlaceMap.readPcb(await f.arrayBuffer(),f.name);pend=null;held=[]}await findVariants(b,f,P.prjs);const have=new Set(b.parts.map(p=>p.r.toLowerCase()));
     /* A BOM belongs to this board when most of its parts are on it. */
     const fit=x=>{const a=x.rows.flatMap(r=>r.refs);return a.filter(r=>have.has(r.toLowerCase())).length/a.length};
     P.p=i;P.boms=P.all.map(x=>({...x,s:fit(x)})).filter(x=>x.s>.6).sort((a,c)=>Math.round(c.s*20)-Math.round(a.s*20));P.b=P.boms.length?0:'';
     $('q').value='';$('onlyBom').checked=true;load(b,P.boms[0]?.rows,true);selects();
-    say((f.set?setText(b)+' ':b.parts.length+' parts found in '+f.name+'. ')+(f.set&&!P.boms[0]?'':P.boms[0]?'BOM used: '+P.boms[0].f.name+'.':'No matching BOM was found, so all parts are shown.'))
+    say((f.set?setText(b)+' ':b.parts.length+' parts found in '+f.name+'. ')+(f.set&&!P.boms[0]?'':P.boms[0]?'BOM used: '+P.boms[0].f.name+'.':'No matching BOM was found'+(b.variants?'.':', so all parts are shown.'))+(b.variants?' '+variantText():''))
   }catch(x){console.error(x);if(x.need&&P.pcbs.length<2)proj=null;selects();$('board').textContent=B?B.name:'No board yet';say(x instanceof RangeError||x instanceof TypeError?f.name+' could not be read. It may be damaged or a format this page does not know.':x.message)}
 }
 $('dirFile').onchange=e=>{const l=[...e.target.files];e.target.value='';if(l.length)openFolder(l)};

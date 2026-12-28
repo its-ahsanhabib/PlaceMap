@@ -62,7 +62,7 @@ GERBERS = {
     "job/plot.GBL": gerber(["10R,1X0.5", "11C,1.6", "14C,0.8"], "D10*\nX29000Y20000D03*\nX31000D03*\nD11*\nX30000Y10000D03*\nX32540D03*\nD14*\nX20000D03*\nG36*\nX1000Y1000D02*\nX39000D01*\nY5000D01*\nX1000Y1000D01*\nG37*"),
     "job/plot.GTS": gerber(["10R,0.6X1.1", "11C,1.7", "13R,1.7X1.7"], TOP), "job/plot.GBS": gerber(["10R,1.1X0.6", "11C,1.7"], "D10*\nX29000Y20000D03*\nX31000D03*\nD11*\nX30000Y10000D03*\nX32540D03*"),
     "job/plot.GTO": gerber(["10C,0.2"], "G75*\nD10*\nX5000Y5000D02*\nG03X7000Y5000I1000J0D01*"),
-    "job/plot.GKO": gerber(["10C,0.1"], "D10*\nX0Y0D02*\nX40000D01*\nY30000D01*\nX0D01*\nY0D01*"),
+    "job/plot.GM": gerber(["10C,0.1"], "D10*\nX0Y0D02*\nX40000D01*\nY30000D01*\nX0D01*\nY0D01*"),
     "job/plot.TXT": "M48\nMETRIC,LZ\nT01C0.4\nT02C1.0\nT03C3.0\n%\nT01\nX02Y01\nT02\nX03Y01\nX03254\nT03\nX005Y025\nM30\n"}
 PLACES = ("Altium Designer Pick and Place Locations\n\nUnits used: mil\n\nDesignator,Comment,Layer,Footprint,Center-X(mil),Center-Y(mil),Rotation\n"
           "R1,10k,TopLayer,0805,393.7008,787.4016,90\nC1,1uF,BottomLayer,0805,1181.1024,787.4016,0\nJ1,HDR,TopLayer,HDR1X2,1231.1024,393.7008,0\n")
@@ -151,6 +151,16 @@ async function tools(){
   give('pcbFile','bare.zip',await(await fetch('__f/g_bare')).arrayBuffer());await until(()=>/pick-and-place/.test(text('msg')));check('Gerbers alone ask for the placement file',/open the pick-and-place file/.test(text('msg'))&&/^small/.test(text('board')),text('msg')+' '+text('board'));
   give('bomFile','places.csv',await(await fetch('__f/g_pos')).arrayBuffer());await until(G);check('the placement file completes the board',G(),text('board')+' '+text('msg'));
   give('pcbFile','x2.zip',await(await fetch('__f/g_x2')).arrayBuffer());await until(()=>/^x2, 2 parts/.test(text('board')));check('Gerbers that name their parts open alone',/^x2, 2 parts/.test(text('board')),text('board')+' '+text('msg'));
+  /* Altium's fixed-width table: headings one space apart, names with spaces, quoted text. */
+  const tb=await w.eval('PlaceMap').readPlaces(new TextEncoder().encode('Altium Designer Pick and Place Locations\nUnits used: mil\n\nDesignator Comment  Layer       Footprint Center-X(mil) Center-Y(mil) Rotation Description\nTP 1       PAD      TopLayer    TP_1MM    -868.702      817.000       90       "TEST, POINT"\nC2         1uF 50V  BottomLayer CAP0805   1000.000      -20.000       0        "CAP"\n').buffer,'Pick Place for x.txt');
+  check('an Altium text table with spaces in names is read',tb&&tb.u===.0254&&tb.rows.length===2&&tb.rows[0].r==='TP 1'&&tb.rows[0].x===-868.702&&tb.rows[1].v==='1uF 50V'&&tb.rows[1].s==='B'&&tb.rows[1].y===-20,JSON.stringify(tb));
+
+  /* Variants of an Altium project, tied to the parts by name here. */
+  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));check('no variant list without variants',$('varSel').hidden);
+  give('pcbFile','x.PrjPcb','[Design]\r\nCurrentVariant=Lite\r\n[Document1]\r\nDocumentPath=a\\small.PcbDoc\r\n[ProjectVariant1]\r\nDescription=Lite\r\nVariationCount=2\r\nVariation1=Designator=R1|UniqueId=\\AAA|Kind=1|AlternatePart=\r\nVariation2=Designator=R2|UniqueId=\\BBB|Kind=2|AlternatePart=RC22K\r\nParamVariation1=ParameterName=Comment|VariantValue=22k\r\nParamDesignator1=R2\r\n[ProjectVariant2]\r\nDescription=Full\r\nVariation1=Designator=R3|UniqueId=\\CCC|Kind=1|AlternatePart=\r\n[Generic]\r\nx=1\r\n');
+  await until(()=>/Variant Lite/.test(text('msg')));find('R2');check('a variant leaves parts out and changes values',/of 4 placed/.test(text('total'))&&/1 left out, 1 with another value/.test(text('msg'))&&text('val')==='22k',text('total')+' '+text('msg')+' '+text('val'));
+  set($('varSel'),'1');find('R2');check('another variant can be chosen',/of 4 placed/.test(text('total'))&&/Full: 1 left out/.test(text('msg'))&&text('val')==='4k7',text('total')+' '+text('msg')+' '+text('val'));
+  set($('varSel'),'-1');check('without a variant all parts are back',/of 5 placed/.test(text('total')),text('total'));find('');
   give('pcbFile','old.brd','\x10\x80binary');await until(()=>/Eagle 6/.test(text('msg')));check('an old Eagle file is explained',/Eagle 6/.test(text('msg')),text('msg'));
   give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
 

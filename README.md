@@ -109,7 +109,13 @@ turn on tracks and click a pad or track. Only the top and bottom copper is shown
 
 **Do-not-place parts** are hidden from the list and crossed out on the board. They
 are found from KiCad's own setting, a `DNP` or `Fitted` column in the BOM, or
-`DNP` / `DNI` / `DNF` in the value or reference. Eagle's current variant is used too. Altium variants are not read yet.
+`DNP` / `DNI` / `DNF` in the value or reference. Eagle's current variant is used too.
+
+**Altium variants** come from the `.PrjPcb` file. Open the project folder, use the
+launcher, or open the `.PrjPcb` after the board. Then choose the variant at the top:
+parts that are not fitted are crossed out, and parts with an alternate show its
+value. It starts with the variant that was active in Altium. Ticks stay when you
+switch.
 
 ## Building several boards
 
