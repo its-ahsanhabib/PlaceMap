@@ -1,5 +1,5 @@
 @echo off
-rem PlaceMap - pick and place helper for Altium and KiCad. Copy this file into any Altium or KiCad project folder and double-click it.
+rem PlaceMap - pick and place helper for circuit boards. Copy this file into any Altium, KiCad, Eagle or Fusion project folder and double-click it.
 rem It reads the board and BOM files in its own folder, puts them in a page, and opens the page.
 rem It does not change your project and sends none of your files to the internet.
 title PlaceMap - pick and place helper
@@ -10,9 +10,9 @@ powershell -NoProfile -Command ^
  "$html=[IO.File]::ReadAllText($me); $html=$html.Substring($html.IndexOf('<!DOCTYPE '+'html>'));" ^
  "$skip='\\(History|__Previews|\.git|node_modules|[^\\]*-backups)\\|\\~\$|_autosave-|-save\.kicad_pcb$';" ^
  "$all=@(Get-ChildItem -LiteralPath ($dir+'\') -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName.Substring($dir.Length) -notmatch $skip } | Sort-Object LastWriteTime -Descending);" ^
- "$pcb=@($all | Where-Object { $_.Extension -match '^\.(PcbDoc|kicad_pcb)$' } | Select-Object -First 8);" ^
+ "$pcb=@($all | Where-Object { $_.Extension -match '^\.(PcbDoc|kicad_pcb|f?brd)$' } | Select-Object -First 8);" ^
  "$bom=@($all | Where-Object { $_.Extension -match '^\.(xlsx|csv)$' -and $_.Length -lt 5000000 } | Select-Object -First 40);" ^
- "if ($pcb.Count -eq 0) { Write-Host ''; Write-Host 'No .PcbDoc or .kicad_pcb file was found here:'; Write-Host $dir; Write-Host 'Copy this file into your PCB project folder and run it there.'; exit 1 };" ^
+ "if ($pcb.Count -eq 0) { Write-Host ''; Write-Host 'No .PcbDoc, .kicad_pcb, .brd or .fbrd file was found here:'; Write-Host $dir; Write-Host 'Copy this file into your PCB project folder and run it there.'; exit 1 };" ^
  "$rows=foreach ($f in ($pcb+$bom)) { try { $s=[IO.File]::Open($f.FullName,'Open','Read','ReadWrite'); $m=New-Object IO.MemoryStream; $s.CopyTo($m); $s.Close();" ^
  "$name=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($f.FullName.Substring($dir.Length+1)));" ^
  "$time=[long]($f.LastWriteTimeUtc-[datetime]'1970-01-01').TotalMilliseconds;" ^

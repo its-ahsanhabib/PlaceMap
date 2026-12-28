@@ -1,6 +1,6 @@
 # PlaceMap
 
-A hand-assembly helper for Altium (`.PcbDoc`) and KiCad (`.kicad_pcb`) boards.
+A hand-assembly helper for Altium, KiCad, Eagle, Fusion and EasyEDA boards.
 Pick a part in the list and every place it goes lights up on the board. Step
 through them one by one and tick each one off as you solder it, or work from a
 full interactive BOM table.
@@ -14,11 +14,20 @@ Everything runs in your browser. Your PCB and BOM never leave your computer.
 1. Open the page in Chrome or Edge.
 2. Load your design:
    - **Open project folder** finds the board and its BOM by itself.
-   - **Open PCB file** opens one `.PcbDoc` or `.kicad_pcb` file.
+   - **Open PCB file** opens one board file.
    - **Add BOM** adds a `.xlsx`, `.csv`, `.tsv` or `.txt` BOM.
    - You can also drag the project folder onto the page.
 
-Altium files must be saved as PCB Binary Files, not ASCII.
+| Program | File |
+|---|---|
+| Altium Designer | `.PcbDoc`, saved as PCB Binary File, not ASCII |
+| KiCad | `.kicad_pcb` |
+| Eagle 6 or newer, Fusion Electronics | `.brd`, `.fbrd` |
+| EasyEDA Standard | `.json` from **Document > EasyEDA File Source** |
+| Allegro and others | the generic `.json` of [InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom/wiki/Usage) |
+
+EasyEDA Pro files are not supported. In Eagle files, copper areas are shown as
+drawn, without the gaps around other nets.
 
 The website opens with a demo board. After the first visit it also works
 offline, and you can install it as an app from the browser's address bar or menu.
@@ -26,7 +35,8 @@ offline, and you can install it as an app from the browser's address bar or menu
 ### One-click launcher (Windows)
 
 1. On the website, choose **About > Launcher (.bat)** and save `PlaceMap.bat` in
-   your PCB project folder.
+   your PCB project folder. It finds Altium, KiCad, Eagle and Fusion boards; open
+   `.json` boards from the page instead.
 2. Double-click it. The page opens with the board and BOM already loaded.
 
 It looks in that folder and its subfolders, writes the finished page to
@@ -75,7 +85,7 @@ turn on tracks and click a pad or track. Only the top and bottom copper is shown
 
 **Do-not-place parts** are hidden from the list and crossed out on the board. They
 are found from KiCad's own setting, a `DNP` or `Fitted` column in the BOM, or
-`DNP` / `DNI` / `DNF` in the value. Altium variants are not read yet.
+`DNP` / `DNI` / `DNF` in the value or reference. Eagle's current variant is used too. Altium variants are not read yet.
 
 ## Building several boards
 

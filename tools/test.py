@@ -27,6 +27,28 @@ def small_board():
             '(zone (net 1) (layer "B.Cu") (filled_polygon (layer "B.Cu") (pts (xy 10 36) (xy 70 36) (xy 70 44) (xy 10 44))))' + "".join(parts) + ")").encode()
 
 
+# The same two parts in each other format: R1 on top turned 90 degrees, C1 on the bottom and do-not-place.
+EAGLE = """<?xml version="1.0"?><!DOCTYPE eagle SYSTEM "eagle.dtd"><eagle version="9.6.2"><drawing><board>
+<plain><wire x1="0" y1="0" x2="40" y2="0" width="0" layer="20"/><wire x1="40" y1="0" x2="40" y2="30" width="0" layer="20"/><wire x1="40" y1="30" x2="0" y2="30" width="0" layer="20"/><wire x1="0" y1="30" x2="0" y2="0" width="0" layer="20" curve="180"/><hole x="5" y="5" drill="3"/></plain>
+<libraries><library name="l"><packages><package name="0805"><smd name="1" x="-1" y="0.5" dx="1" dy="0.5" layer="1"/><pad name="2" x="1" y="0" drill="1"/><wire x1="-1" y1="1" x2="1" y2="1" width="0.2" layer="21"/></package><package name="LOGO"><rectangle x1="0" y1="0" x2="1" y2="1" layer="21"/></package></packages></library></libraries>
+<designrules name="d"><param name="rvPadTop" value="0.25"/><param name="rlMinPadTop" value="10mil"/><param name="rlMaxPadTop" value="20mil"/></designrules>
+<elements><element name="R1" library="l" package="0805" value="10k" x="10" y="20" rot="R90"><attribute name="MPN" value="ABC"/></element><element name="C1" library="l" package="0805" value="1uF" x="30" y="20" rot="MR90" populate="no"/><element name="U$1" library="l" package="LOGO" value="" x="20" y="5"/></elements>
+<signals><signal name="GND"><contactref element="R1" pad="1"/><wire x1="9.5" y1="19" x2="20" y2="10" width="0.3" layer="1"/><via x="20" y="10" extent="1-16" drill="0.4" diameter="0.8"/><polygon width="0.2" layer="16"><vertex x="1" y="1"/><vertex x="39" y="1"/><vertex x="39" y="9"/></polygon></signal></signals></board></drawing></eagle>"""
+EASYEDA = json.dumps({"head": {"docType": "3", "editorVersion": "6.5"}, "canvas": "", "shape": [
+    "TRACK~1~10~~0 0 100 0 100 100 0 100 0 0~a~0", "TRACK~1~1~GND~30 30 60 60~b~0", "VIA~60~60~2.4~GND~0.6~c~0", "HOLE~10~10~3~h~0",
+    'COPPERAREA~1~2~GND~M0 0~1~solid~z~spoke~none~[["M 5 80 L 95 80 L 95 95 L 5 95 Z"]]~0',
+    "LIB~30~30~package`0805`Supplier Part`C1234`~90~~r~1~x~0#@$TEXT~P~1~1~0.8~0~~3~~4~R1~M 1 1 L 2 2~~t#@$TEXT~N~1~1~0.8~0~~3~~4~10k~~none~t#@$PAD~RECT~30~30~4~2~1~GND~1~0~~90~p~0~~Y#@$PAD~POLYGON~40~30~4~4~1~~2~0~38 28 42 28 40 32~0~p~0~~Y",
+    "LIB~70~70~package`0805`~0~~r~2~x~0#@$TEXT~P~1~1~0.8~0~~4~~4~C1(DNI)~~~t#@$TEXT~N~1~1~0.8~0~~4~~4~1uF~~~t#@$PAD~OVAL~70~70~6~6~11~~1~1.5~~0~p~0~~Y"]})
+IBOM = json.dumps({"spec_version": 1, "components": [
+    {"ref": "R1", "val": "10k", "footprint": "0805", "layer": "F", "extra_fields": {"MPN": "ABC"}}, {"ref": "C1", "val": "1uF", "footprint": "0805", "layer": "B", "extra_fields": {"DNP": "yes"}}],
+    "pcbdata": {"edges_bbox": {"minx": 0, "miny": 0, "maxx": 1000, "maxy": 1000}, "metadata": {"title": "", "revision": "", "company": "", "date": ""},
+                "edges": [{"type": "rect", "start": [0, 0], "end": [1000, 1000], "width": 5}],
+                "drawings": {"silkscreen": {"F": [{"type": "arc", "width": 5, "svgpath": "M 100 100 A 50 50 0 0 1 200 100"}], "B": []}, "fabrication": {"F": [], "B": []}},
+                "footprints": [{"ref": r, "center": [x, 500], "layer": s, "drawings": [], "bbox": {"pos": [x, 500], "relpos": [-50, -20], "size": [100, 40], "angle": 90},
+                                "pads": [{"layers": [s], "pos": [x, 450], "size": [60, 30], "angle": 90, "shape": "rect", "type": "smd", "pin1": 1, "net": "GND"}]} for r, x, s in (("R1", 300, "F"), ("C1", 700, "B"))],
+                "tracks": {s: [{"start": [300, 450], "end": [500, 500], "width": 10, "net": "GND"}, {"start": [500, 500], "end": [500, 500], "width": 24, "net": "GND", "drillsize": 12}] for s in "FB"},
+                "zones": {"F": [], "B": [{"polygons": [[[10, 900], [900, 900], [900, 990]]], "net": "GND"}]}}})
+
 HARNESS = r"""<!DOCTYPE html><body><script>
 const results=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const check=(name,ok,got)=>results.push({name,ok:!!ok,got:String(got??'')});
@@ -75,6 +97,19 @@ async function tools(){
   check('the BOM exports',/Designator,Value,Footprint/.test(csv)&&csv.includes('"R1, R3",10k'),csv);
   give('bomFile','small_bom.csv',csv);await until(()=>/BOM added/.test(text('board')));check('an exported BOM loads again',rows().length===4&&/All 5 parts/.test(text('msg')),text('msg'));
   give('bomFile','dnp.csv','Designator,Value,DNP\nR1,10k,\nR2,4k7,DNP\n');await until(()=>/\(2\)/.test(text('dnpl')));check('a DNP column in the BOM counts',/of 1 placed/.test(text('total')),text('total'));
+  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
+
+  /* Other formats. Positions are worked out by hand from the files above; the Y axis points down. */
+  const near=(d,x,y,a)=>!!d&&Math.abs(d[1]-x)<.002&&Math.abs(d[2]-y)<.002&&(a==null||Math.abs(((d[5]-a)%180+180)%180)<.01),read=async f=>w.eval('PlaceMap').readPcb(await(await fetch('__f/'+f)).arrayBuffer(),f.replace(/_/g,'.'));
+  for(const[f,r1,c1]of[['a_brd',[9.5,-19,90],[30.5,-19,90]],['b_json',[7.62,7.62,90],[17.78,17.78]],['c_json',[7.62,11.43,90],[17.78,11.43,90]]]){
+    let b;try{b=await read(f)}catch(e){check('reads '+f,false,e.stack);continue}const P=Object.fromEntries(b.parts.map(p=>[p.r.slice(0,2),p]));
+    check(b.kind+': parts, sides and values',b.parts.length===2&&P.R1?.s==='T'&&P.C1?.s==='B'&&P.R1.v==='10k'&&!!P.R1.n&&!b.guess,JSON.stringify(b.parts.map(p=>[p.r,p.s,p.v,p.n])));
+    check(b.kind+': pads are in place',near(P.R1.pads[0],...r1)&&near(P.C1.pads[0],...c1)&&P.R1.pads[0][9]===1,JSON.stringify([P.R1.pads,P.C1.pads]));
+    check(b.kind+': nets, tracks, vias and zones',b.nets[P.R1.pads[0][10]]==='GND'&&b.tracks.some(t=>t[2]>=0)&&b.vias.length===1&&b.zones.length===1&&b.zones[0][0]==='B',JSON.stringify([b.nets,b.tracks,b.vias,b.zones]));
+    give('pcbFile',f.replace('_','.'),await(await fetch('__f/'+f)).arrayBuffer());await until(()=>new RegExp('^'+f.replace('_','.')+', 2 parts').test(text('board')));
+    check(b.kind+': opens, and do-not-place is found',/of 1 placed/.test(text('total')),text('board')+' '+text('total'))}
+  const eb=await read('a_brd');check('Eagle: ring from the design rules, curved edge, hole and logo',Math.abs(eb.parts[1].pads[1][3]-1.508)<.002&&eb.box[0]<-14&&eb.free.length===1&&eb.silk.length===1,JSON.stringify([eb.parts[1].pads[1],eb.box,eb.free.length,eb.silk.length]));
+  give('pcbFile','old.brd','\x10\x80binary');await until(()=>/Eagle 6/.test(text('msg')));check('an old Eagle file is explained',/Eagle 6/.test(text('msg')),text('msg'));
   give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
 
   /* Ticks: R1 and R3 are placed and sourced from the table test above. */
@@ -183,6 +218,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send(HARNESS.encode())
         if self.path == "/__launcher.html":
             return self.send(launcher_page())
+        if self.path.startswith("/__f/"):
+            return self.send({"a_brd": EAGLE, "b_json": EASYEDA, "c_json": IBOM}[self.path[5:]].encode())
         if self.path == "/__small":
             return self.send(small_board())
         super().do_GET()
