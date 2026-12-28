@@ -64,10 +64,11 @@ header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var
 #start h2{font-size:34px}#start p{margin:0;max-width:46ch;color:#b9cfc3}
 #start .file{background:var(--hot);color:#111;border-color:var(--hot);font-weight:600}
 #drop{position:absolute;inset:0;background:#08160fe6;color:#fff;display:grid;place-items:center;font-size:24px;text-align:center;padding:20px;border:4px dashed var(--hot);z-index:5}
-#about{max-width:min(520px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px 24px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
-#about::backdrop{background:#08160fb0}
-#about h2{font-size:28px}#about h3{margin:18px 0 4px;font-size:16px}#about p{margin:6px 0}#about a{color:var(--go)}
-#about .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{color:inherit;text-decoration:none}
+#about,#share{max-width:min(520px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px 24px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#08160fb0}
+dialog h2{font-size:28px}dialog h3{margin:18px 0 4px;font-size:16px}dialog p{margin:6px 0}
+#share label.tick{display:flex;gap:8px;align-items:center;min-height:34px;cursor:pointer}#share label.tick input{width:18px;height:18px;accent-color:var(--go)}#about a{color:var(--go)}
+dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{color:inherit;text-decoration:none}
 </style>
 <div class="app" data-layout="steps">
 <header>
@@ -77,7 +78,7 @@ header select{min-height:44px;max-width:200px;padding:0 8px;border:1px solid var
   <label class="file dir">Open project folder<input type="file" id="dirFile" webkitdirectory multiple></label>
   <label class="file">Open PCB file<input type="file" id="pcbFile" accept=".pcbdoc,.kicad_pcb,.PcbDoc"></label>
   <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt"></label>
-  <button id="aboutBtn">About</button>
+  <button id="shareBtn" disabled>Share</button><button id="aboutBtn">About</button>
 </header>
 <main class="map" id="map">
   <canvas id="cv" aria-label="Board map. Drag to move, scroll to zoom, click a part to select it."></canvas>
@@ -126,7 +127,7 @@ aside{display:grid;grid-template-rows:auto auto minmax(0,1fr);border-left:1px so
 .chips .ok{color:var(--go);text-decoration:line-through}
 .chips .cur{background:var(--hot);color:#111;border-color:#111}
 .none{padding:20px 14px;color:var(--soft)}
-.flt .btns{gap:8px}
+.flt .btns{gap:8px}#mount{min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 /* Table layouts: the parts panel gets wider and its list becomes a table. */
 #colMenu{display:none}.app:not([data-layout=steps]) #colMenu{display:block}
 .app[data-layout=right]{grid-template-columns:minmax(0,1fr) minmax(460px,52%)}
@@ -158,7 +159,7 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
   </section>
   <section class="flt">
     <input type="search" id="q" placeholder="Search value, C12, LCSC number" aria-label="Search parts">
-    <div><label><input type="checkbox" id="hideDone">Hide finished</label><label id="obl" hidden><input type="checkbox" id="onlyBom" checked>Only parts in BOM</label><label id="dnpl" hidden><input type="checkbox" id="hideDnp" checked><span>Hide do-not-place</span></label><span id="total"></span></div>
+    <div><label><input type="checkbox" id="hideDone">Hide finished</label><label id="obl" hidden><input type="checkbox" id="onlyBom" checked>Only parts in BOM</label><select id="mount" aria-label="Part type" hidden><option value="">SMD and through-hole</option><option value="S">SMD only</option><option value="H">Through-hole only</option></select><label id="dnpl" hidden><input type="checkbox" id="hideDnp" checked><span>Hide do-not-place</span></label><span id="total"></span></div>
     <div class="btns"><button id="reset">Start a new board</button><button id="csv">Export BOM</button>
       <details class="menu" id="colMenu"><summary>Columns</summary><div><h3>Show columns</h3><div id="cols"></div><h3>Group parts by</h3><p id="grpNote"></p><div id="grps"></div></div></details></div>
   </section>
@@ -181,8 +182,23 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
   <!-- /web -->
   <form method="dialog" class="row"><button class="go">Close</button></form>
 </dialog>
+<dialog id="share" aria-labelledby="shareT">
+  <h2 id="shareT">Share</h2>
+  <h3>Send this board to someone</h3>
+  <p>Saves one HTML file with the board and BOM inside. It opens in any modern browser, with no internet needed.</p>
+  <label class="tick"><input type="checkbox" id="shCopper" checked>Include tracks, zones and net names</label>
+  <label class="tick"><input type="checkbox" id="shTicks">Include my ticks</label>
+  <p>Anyone who gets the file can see everything in it, including all BOM columns.</p>
+  <div class="row"><button id="shSave" class="go">Save shareable page</button></div>
+  <h3>Move your ticks to another device</h3>
+  <p>Save them here, open the same board on the other device, then load them there.</p>
+  <div class="row"><button id="prSave">Save ticks</button><label class="file">Load ticks<input type="file" id="prFile" accept=".json"></label></div>
+  <form method="dialog" class="row"><button>Close</button></form>
+</dialog>
 <div id="drop" hidden>Drop your project folder, PCB file or BOM here</div>
 <!-- PlaceMap.bat fills this with the files of its own folder: one line each, path|time|content in base64. -->
+<!-- A shared page carries its board here, as gzip in base64. -->
+<script id="shared" type="text/plain"></script>
 <script id="proj" type="text/plain">@@PROJECT@@</script>
 
 <!-- Readers for Altium, KiCad and BOM files. All run in the browser; nothing is uploaded. -->
@@ -385,7 +401,7 @@ function kicad(text,name){
     const ref=pr.reference||'',keep=ref&&!/^REF\*\*$|^#/.test(ref)&&!/board_only|virtual/.test(attr);
     if(!keep){free.push(...pads);silk.push(...sk);continue}
     const ks=Object.keys(pr).filter(k=>pr[k]),code=ks.find(k=>/lcsc|jlc/.test(k))||ks.find(k=>/mpn|part.?n/.test(k));
-    parts.push({r:ref,v:pr.value||'',f:String(fp[1]).replace(/^.*:/,''),d:pr.description||'',n:code?pr[code]:'',e:ex,s:layer(fp)==='B.Cu'?'B':'T',x:r3(x),y:r3(y),a,pads,silk:sk,...(/\bdnp\b/.test(attr)?{dnp:1}:{})})}
+    parts.push({r:ref,v:pr.value||'',f:String(fp[1]).replace(/^.*:/,''),d:pr.description||'',n:code?pr[code]:'',e:ex,s:layer(fp)==='B.Cu'?'B':'T',x:r3(x),y:r3(y),a,pads,silk:sk,...(/\bdnp\b/.test(attr)?{dnp:1}:{}),...(/\bsmd\b/.test(attr)?{m:'S'}:/\bthrough_hole\b/.test(attr)?{m:'H'}:{})})}
   return finish({name,kind:'KiCad',outline:chain(edge),parts,silk,txt,free,nets,tracks,vias,zones});
 }
 
@@ -443,6 +459,8 @@ if(typeof module!=='undefined')module.exports=PlaceMap;
 <!-- The page itself -->
 <script>
 {
+/* A clean copy of this page, taken before anything changes it, for "Save shareable page". */
+const blank=document.documentElement.cloneNode(true);for(const i of['shared','proj'])blank.querySelector('#'+i).textContent='';
 const $=i=>document.getElementById(i),cv=$('cv'),lens=$('lens');
 const store={get(k){try{return JSON.parse(localStorage.getItem('placemap:'+k))}catch{return null}},set(k,v){try{localStorage.setItem('placemap:'+k,JSON.stringify(v))}catch{}}};
 let B=null,bom=null,groups=[],byId={},done=new Set(),grp=null,cur=null,side='T',rot=0,zoomTo=false;
@@ -468,7 +486,7 @@ $('msg').lastElementChild.onclick=()=>{undo&&undo();$('msg').hidden=true};
 /* ---------- Data ---------- */
 function load(board,rows,fresh){
   B=board;for(const k of['nets','tracks','vias','zones'])B[k]??=[];net=-1;bom=rows||null;byId={};for(const p of B.parts)byId[p.id]=p;
-  tickKey=keyFor(B);$('start').hidden=true;
+  tickKey=keyFor(B);$('start').hidden=true;$('shareBtn').disabled=false;
   const old='done:'+B.name; /* ticks saved before the part set was in the key */
   done=new Set((store.get(tickKey)||(location.protocol!=='file:'&&store.get(old))||[]).filter(i=>byId[i]));saveDone();try{if(location.protocol!=='file:')localStorage.removeItem('placemap:'+old)}catch{}
   src=new Set((store.get(srcKey())||[]).filter(i=>byId[i]));
@@ -480,18 +498,21 @@ function load(board,rows,fresh){
 }
 /* What the table knows about each part: the BOM line wins, the board file fills the gaps. */
 const DNP=/(^|[\s,;/_(-])(DNP|DNI|DNF|do not (place|populate|fit))($|[\s,;/_)-])/i;
+/* SMD or through-hole: KiCad says so; otherwise count the pads, so an SMD connector with a few holes stays SMD. */
+const mount=p=>p.m||(p.pads.length&&p.pads.filter(d=>d[7]).length*2>=p.pads.length?'H':'S');
 function buildInfo(){
   info=new Map();const byRef={};for(const p of B.parts)(byRef[p.r.toLowerCase()]??=[]).push(p);
-  const put=(p,line,o)=>info.set(p,{line,v:o.v||p.v,f:o.f||p.f,d:o.d||p.d,n:o.n||(line<0?p.n:'')||'',e:{...p.e,...o.e},dnp:!!(p.dnp||o.dnp||DNP.test(o.v||p.v))});
+  const put=(p,line,o)=>info.set(p,{line,v:o.v||p.v,f:o.f||p.f,d:o.d||p.d,n:o.n||(line<0?p.n:'')||'',e:{...p.e,...o.e},dnp:!!(p.dnp||o.dnp||DNP.test(o.v||p.v)),m:mount(p)});
   if(bom)bom.forEach((l,i)=>{for(const x of l.refs)for(const p of byRef[x.toLowerCase()]||[])if(!info.has(p))put(p,i,l)});
   for(const p of B.parts)if(!info.has(p))put(p,-1,{});
   fields=[...new Set(B.parts.flatMap(p=>Object.keys(info.get(p).e)))].sort(PlaceMap.natural);
 }
-const field=(p,k)=>{const o=info.get(p);return k==='r'?p.id:k==='s'?(p.s==='T'?'Top':'Bottom'):k.startsWith('x:')?o.e[k.slice(2)]||'':o[k]||''};
+const field=(p,k)=>{const o=info.get(p);return k==='r'?p.id:k==='s'?(p.s==='T'?'Top':'Bottom'):k==='m'?(o.m==='H'?'Through-hole':'SMD'):k.startsWith('x:')?o.e[k.slice(2)]||'':o[k]||''};
 const uniq=(g,k)=>[...new Set(g.ps.map(p=>field(p,k)).filter(Boolean))].join(', ');
 function buildGroups(){
-  buildInfo();const m=new Map(),hide=$('hideDnp').checked;
-  for(const p of B.parts){const o=info.get(p);if(hide&&o.dnp)continue;
+  buildInfo();const m=new Map(),hide=$('hideDnp').checked,types=new Set([...info.values()].map(o=>o.m));
+  $('mount').hidden=types.size<2;if(types.size<2)$('mount').value='';const only=$('mount').value;
+  for(const p of B.parts){const o=info.get(p);if(hide&&o.dnp||only&&o.m!==only)continue;
     const by=prefs.group&&prefs.group.filter(k=>!k.startsWith('x:')||fields.includes(k.slice(2)));
     const k=JSON.stringify([o.dnp,o.line>=0,...(by&&by.length?by.map(k=>field(p,k)):o.line>=0?[o.line]:[p.v,p.f])]);
     if(!m.has(k))m.set(k,{ps:[],inBom:o.line>=0,dnp:o.dnp});m.get(k).ps.push(p)}
@@ -504,7 +525,7 @@ function buildGroups(){
 /* Rebuild after a change of grouping or filter, staying on the same part when it is still listed. */
 function regroup(){if(!B)return;const c=cur;buildGroups();grp=c&&groups.find(g=>g.ps.includes(c))||null;if(!grp){cur=null;const g=visible()[0];if(g)return pick(g,null,true)}show()}
 /* The group of a part, turning off whatever filter hides it. */
-function reveal(p){let g=groups.find(g=>g.ps.includes(p));if(!g){$('hideDnp').checked=false;buildGroups();g=groups.find(g=>g.ps.includes(p))}if(bom&&!g.inBom)$('onlyBom').checked=false;return g}
+function reveal(p){let g=groups.find(g=>g.ps.includes(p));if(!g){if(info.get(p).dnp)$('hideDnp').checked=false;if($('mount').value!==info.get(p).m)$('mount').value='';buildGroups();g=groups.find(g=>g.ps.includes(p))}if(bom&&!g.inBom)$('onlyBom').checked=false;return g}
 /* Walk order: finish one side, always going to the nearest part next. */
 function route(ps){const out=[];for(const s of['T','B']){const l=ps.filter(p=>p.s===s);if(!l.length)continue;let c={x:B.box[0],y:B.box[1]};
   while(l.length){let b=0,bd=1/0;l.forEach((p,i)=>{const d=(p.x-c.x)**2+(p.y-c.y)**2;if(d<bd){bd=d;b=i}});c=l.splice(b,1)[0];out.push(c)}}return out}
@@ -527,9 +548,9 @@ function list(){
   const pool=groups.filter(g=>!bom||!$('onlyBom').checked||g.inBom).flatMap(g=>g.ps);$('total').textContent=pool.filter(p=>done.has(p.id)).length+' of '+pool.length+' placed';
 }
 /* ---------- BOM table ---------- */
-const COLS=[['src','Sourced'],['done','Placed'],['r','References'],['v','Value'],['f','Footprint'],['n','Part number'],['qty','Qty'],['s','Side'],['d','Description']];
+const COLS=[['src','Sourced'],['done','Placed'],['r','References'],['v','Value'],['f','Footprint'],['n','Part number'],['qty','Qty'],['s','Side'],['m','Type'],['d','Description']];
 const allCols=()=>[...COLS,...fields.map(k=>['x:'+k,k])];
-const shown=k=>prefs.cols[k]??(k==='n'?groups.some(g=>g.n):!['s','d'].includes(k)&&!k.startsWith('x:'));
+const shown=k=>prefs.cols[k]??(k==='n'?groups.some(g=>g.n):!['s','m','d'].includes(k)&&!k.startsWith('x:'));
 const cell=(g,k)=>k==='r'?g.ps.map(p=>p.r).sort(PlaceMap.natural).join(', '):k==='qty'?String(g.ps.length):'vfdn'.includes(k)?g[k]:uniq(g,k);
 /* 4k7, 10k, 100nF, 2.2 uF as a number, so values sort by size. */
 function amount(v){const m=/^(\d+(?:[.,]\d+)?)\s*([pnuµμmkKMGR]?)(\d*)/.exec(v);if(!m||/^\d+[A-Z]*\d*[A-Z]{2,}/.test(v)&&!/^\d+[.,\d]*\s*[pnuµμmkKMG]?(F|H|Hz|HZ|OHM|R|V|A)\b/.test(v))return null;
@@ -561,18 +582,19 @@ function menus(){
   const box=(on,label,fn)=>{const l=el('label'),c=el('input');c.type='checkbox';c.checked=on;c.onchange=()=>fn(c.checked);l.append(c,label);return l};
   $('cols').replaceChildren(...allCols().map(([k,n])=>box(shown(k),n,v=>{prefs.cols[k]=v;savePrefs();list()})));
   const by=prefs.group||[],note=()=>$('grpNote').textContent=prefs.group?'':(bom?'Automatic: one row per BOM line.':'Automatic: value and footprint.');note();
-  $('grps').replaceChildren(...[['r','Every part on its own row'],['v','Value'],['f','Footprint'],['n','Part number'],['s','Side'],...fields.map(k=>['x:'+k,k])].map(([k,n])=>box(by.includes(k),n,v=>{const s=new Set(prefs.group||[]);v?s.add(k):s.delete(k);prefs.group=s.size?[...s]:null;savePrefs();note();regroup()})));
+  $('grps').replaceChildren(...[['r','Every part on its own row'],['v','Value'],['f','Footprint'],['n','Part number'],['s','Side'],['m','Type'],...fields.map(k=>['x:'+k,k])].map(([k,n])=>box(by.includes(k),n,v=>{const s=new Set(prefs.group||[]);v?s.add(k):s.delete(k);prefs.group=s.size?[...s]:null;savePrefs();note();regroup()})));
   $('netList').replaceChildren(...[...new Set(B.nets)].sort(PlaceMap.natural).map(n=>new Option('',n)));$('netQ').value='';
   for(const k of['tracks','zones'])document.querySelector('[data-show='+k+']').disabled=!B[k].length;$('netQ').disabled=!B.nets.length;
 }
 /* The table as it is on screen: same rows, order and columns. */
 function toCsv(){
-  const name={r:'Designator',v:'Value',f:'Footprint',n:groups.every(g=>!g.n||/^C\d+$/i.test(g.n))?'LCSC':'Part Number',qty:'Quantity',s:'Side',d:'Description'};
+  const name={r:'Designator',v:'Value',f:'Footprint',n:groups.every(g=>!g.n||/^C\d+$/i.test(g.n))?'LCSC':'Part Number',qty:'Quantity',s:'Side',m:'Type',d:'Description'};
   const cs=allCols().filter(([k])=>k!=='src'&&k!=='done'&&(['r','v','f','qty'].includes(k)||shown(k))),vs=visible(),np=vs.some(g=>g.dnp);
   const q=s=>/[",;\t\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
   return[[...cs.map(([k,n])=>name[k]||n),...(np?['DNP']:[])],...vs.map(g=>[...cs.map(([k])=>cell(g,k)),...(np?[g.dnp?'DNP':'']:[])])].map(l=>l.map(q).join(',')).join('\r\n')+'\r\n';
 }
-$('csv').onclick=()=>{if(!B)return;const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+toCsv()],{type:'text/csv'}));a.download=B.name.replace(/\.[^.]+$/,'')+'_bom.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);say('BOM exported with '+visible().length+' rows.')};
+function download(end,text,type){const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=B.name.replace(/\.[^.]+$/,'')+end;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('csv').onclick=()=>{if(!B)return;download('_bom.csv','\ufeff'+toCsv(),'text/csv');say('BOM exported with '+visible().length+' rows.')};
 /* LCSC numbers look like C1691, the same as a capacitor name, so they always carry a label. */
 const tag=n=>/^C\d+$/i.test(n)?'LCSC':'Part no.';
 function code(){const b=$('lcsc'),n=grp?grp.n:'';b.hidden=!grp;b.disabled=!n;b.firstChild.textContent=n?tag(n):'No LCSC number in '+(grp&&grp.inBom?'BOM':'file');b.lastChild.textContent=n}
@@ -710,7 +732,7 @@ $('netQ').onchange=()=>{const v=$('netQ').value.trim().toLowerCase(),n=v?B.nets.
 $('netOff').onclick=()=>{$('netQ').value='';setNet(-1)};
 function layout(v){prefs.layout=['steps','right','below','only'].includes(v)?v:'steps';$('layout').value=prefs.layout;document.querySelector('.app').dataset.layout=prefs.layout}
 layout(prefs.layout);$('layout').onchange=e=>{layout(e.target.value);savePrefs();if(B)show();e.target.blur()};
-$('hideDnp').onchange=regroup;
+$('hideDnp').onchange=$('mount').onchange=regroup;
 /* Keep an open menu inside the map or the window; it scrolls when it is taller. */
 for(const d of document.querySelectorAll('details.menu'))d.addEventListener('toggle',()=>{if(!d.open)return;const m=d.lastElementChild,end=d.closest('.map')?.getBoundingClientRect().bottom??innerHeight;
   m.style.maxHeight='';if(getComputedStyle(m).position==='absolute')m.style.maxHeight=Math.max(120,end-m.getBoundingClientRect().top-10)+'px'});
@@ -723,12 +745,14 @@ $('hideDone').onchange=$('onlyBom').onchange=()=>B&&list();
 $('q').oninput=()=>{if(!B)return;const q=$('q').value.trim().toLowerCase(),p=q&&B.parts.find(p=>p.r.toLowerCase()===q);
   if(p)pick(reveal(p),p);else{const g=q&&groups.find(g=>String(g.n).toLowerCase()===q);g?pick(g):list()}};
 $('reset').onclick=()=>{if(!B)return;const old=[...done];done.clear();saveDone();const g=visible()[0];g?pick(g):show();say('All ticks cleared for the next board.',()=>{done=new Set(old);saveDone();show()})};
-addEventListener('keydown',e=>{if(!B||$('about').open||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input:not([type=checkbox]),select,summary'))return;
+addEventListener('keydown',e=>{if(!B||$('about').open||$('share').open||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input:not([type=checkbox]),select,summary'))return;
   const k=e.key;if(k==='ArrowRight')step(1);else if(k==='ArrowLeft')step(-1);else if(k===' '){if(e.target.matches('input'))return;mark()}else if(k==='ArrowDown'||k==='ArrowUp'){const vs=visible(),i=vs.indexOf(grp)+(k==='ArrowDown'?1:-1);if(vs[i])pick(vs[i])}else if(k==='f')look(side==='T'?'B':'T',false);else if(k==='b')look(null,!both);else if(k==='r')$('rot').click();else if(k==='Escape'){const d=document.querySelector('details.menu[open]');if(!d)return;d.open=false}else return;e.preventDefault()});
 addEventListener('keyup',e=>{if(e.key===' '&&e.target.matches('button'))e.preventDefault()});
 
 async function open(f){
-  if(!f)return;proj=null;selects();const isBom=/\.(xlsx|csv|tsv|txt|xls)$/i.test(f.name);
+  if(!f)return;
+  if(/\.json$/i.test(f.name)){if(!B)return say('Open the board first, then load the ticks.');try{loadTicks(await f.text())}catch(x){say(x.message)}return}
+  proj=null;selects();const isBom=/\.(xlsx|csv|tsv|txt|xls)$/i.test(f.name);
   if(isBom&&!B)return say('Open a PCB file first, then add the BOM.');
   if(!isBom)$('board').textContent='Reading '+f.name+'…';
   await new Promise(r=>setTimeout(r,30));
@@ -791,6 +815,37 @@ addEventListener('drop',async e=>{e.preventDefault();const dropped=[...e.dataTra
     if(!out.length){$('board').textContent=B?B.name:'No board yet';return say('The browser did not allow reading this dropped folder. Use the Open project folder button.')}
     return openFolder(out)}
   const fs=dropped.sort((a,b)=>/\.(xlsx|csv|tsv|txt)$/i.test(a.name)-/\.(xlsx|csv|tsv|txt)$/i.test(b.name));for(const f of fs)await open(f)});
+/* ---------- Share: one page with the board inside, and ticks as a file ---------- */
+const pack=async o=>{const b=await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(b)})};
+const unpack=async t=>JSON.parse(await new Response(new Blob([Uint8Array.from(atob(t),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+const progress=()=>({app:'PlaceMap',board:B.name,key:tickKey,placed:[...done],sourced:[...src],saved:new Date().toISOString()});
+async function sharePage(copper,ticks){
+  let html;
+  /* The website keeps its fonts in separate files, so there the single-file version is used. */
+  if($('demoBtn')){const a=await fetch('PlaceMap_portable.html');if(!a.ok)throw Error('The shareable page could not be made. Check your internet connection.');html=await a.text()}
+  else html='<!DOCTYPE html>\n'+blank.outerHTML;
+  const cut=p=>({...p,pads:p.pads.map(d=>d.slice(0,10))}),board=copper?B:{...B,nets:[],tracks:[],vias:[],zones:[],free:B.free.map(d=>d.slice(0,10)),parts:B.parts.map(cut)};
+  const at='<script id="shared" type="text/plain">',i=html.indexOf(at+'</');if(i<0)throw Error('The shareable page could not be made.');
+  return html.slice(0,i+at.length)+await pack({board,bom,progress:ticks?progress():null})+html.slice(i+at.length);
+}
+async function openShared(t){const d=await unpack(t),k=keyFor(d.board);
+  /* Ticks that came with the page are only a start: never replace this person's own. */
+  if(d.progress&&!store.get(k)){store.set(k,d.progress.placed);store.set(k.replace(/^done/,'src'),d.progress.sourced)}
+  load(d.board,d.bom)}
+function loadTicks(text){
+  let d;try{d=JSON.parse(text)}catch{}
+  if(!d||d.app!=='PlaceMap'||!Array.isArray(d.placed)||!Array.isArray(d.sourced))throw Error('This is not a PlaceMap ticks file.');
+  const known=a=>a.filter(i=>Object.hasOwn(byId,i)),P=known(d.placed),Q=known(d.sourced),lost=new Set([...d.placed,...d.sourced].filter(i=>!Object.hasOwn(byId,i))).size;
+  if(!P.length&&!Q.length&&lost)throw Error('These ticks are for another board ('+d.board+').');
+  const old=[done,src],put=(a,b)=>{done=a;src=b;saveDone();saveSrc();show()};put(new Set(P),new Set(Q));
+  say('Ticks loaded: '+P.length+' placed, '+Q.length+' sourced.'+(d.key!==tickKey?' They were saved for a different version of the board'+(lost?', and '+lost+' parts were not found':'')+'.':''),()=>put(...old));
+}
+$('shareBtn').onclick=()=>{$('shTicks').disabled=!done.size&&!src.size;if($('shTicks').disabled)$('shTicks').checked=false;$('share').showModal()};
+$('shSave').onclick=async()=>{const b=$('shSave');b.disabled=true;try{download('_PlaceMap.html',await sharePage($('shCopper').checked,$('shTicks').checked),'text/html');$('share').close();say('Shareable page saved.')}
+  catch(x){console.error(x);$('share').close();say(x instanceof TypeError?'The shareable page could not be made. Check your internet connection.':x.message)}b.disabled=false};
+$('prSave').onclick=()=>{download('_ticks.json',JSON.stringify(progress(),null,1),'application/json');$('share').close();say('Ticks saved to a file.')};
+$('prFile').onchange=e=>{const f=e.target.files[0];$('share').close();open(f);e.target.value=''};
 $('aboutBtn').onclick=()=>$('about').showModal();
 /* The website has a demo board. The launcher and portable page do not. */
 async function demo(){
@@ -806,6 +861,7 @@ if(document.fonts)document.fonts.ready.then(draw);
   const pj=$('proj').textContent.trim();
   if(pj&&!pj.startsWith('@@')){const bin=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
     return openFolder(pj.split(/\s+/).map(l=>{const[a,t,c]=l.split('|'),path=new TextDecoder().decode(bin(a)).replace(/\\/g,'/'),f=new File([bin(c)],path.split('/').pop(),{lastModified:+t});f.path=path;return f}))}
+  const sh=$('shared').textContent.trim();if(sh){try{return await openShared(sh)}catch(x){console.error(x);$('board').textContent='No board yet';$('start').hidden=false;return say('The board in this page could not be read. The file may be incomplete.')}}
   const l=await last();if(l&&l.board){try{return load(l.board,l.bom)}catch(x){console.error(x)}}
   try{if(!$('demoBtn')||location.protocol==='file:')throw 0;await demo()}
   catch{$('board').textContent='No board yet';$('start').hidden=false}

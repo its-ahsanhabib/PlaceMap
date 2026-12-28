@@ -65,6 +65,8 @@ below board** or **Table only**. In the table you can:
   or BOM, and to change how parts are grouped.
 - Use **Export BOM** to save what the table shows as a `.csv` file.
 
+Pick **SMD only** or **Through-hole only** above the list to do one kind first.
+
 **Show**, above the board, turns pads, pin 1 marks, silkscreen, references, values,
 tracks and copper zones on or off. Type a net name there to highlight the net, or
 turn on tracks and click a pad or track. Only the top and bottom copper is shown.
@@ -72,6 +74,15 @@ turn on tracks and click a pad or track. Only the top and bottom copper is shown
 **Do-not-place parts** are hidden from the list and crossed out on the board. They
 are found from KiCad's own setting, a `DNP` or `Fitted` column in the BOM, or
 `DNP` / `DNI` / `DNF` in the value. Altium variants are not read yet.
+
+## Sharing and moving between devices
+
+**Share** at the top does two things:
+
+- **Save shareable page** makes one HTML file with the board and BOM inside. Send it
+  to anyone: it opens in a modern browser without internet. Anyone who gets the
+  file can see everything in it. You can leave out tracks, zones and net names.
+- **Save ticks** and **Load ticks** move your progress between a PC and a tablet.
 
 ## BOM format
 

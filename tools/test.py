@@ -19,7 +19,7 @@ def small_board():
     parts = []
     for i, (ref, value, side, x, y, attr, mpn) in enumerate((
             ("R1", "10k", "F", 20, 20, "smd", "RC-10K"), ("R2", "4k7", "F", 40, 30, "smd", "RC-4K7"), ("C1", "100nF", "F", 60, 20, "smd dnp", ""),
-            ("R3", "10k", "B", 30, 20, "smd", "RC-10K"), ("R10", "1M", "B", 55, 32, "smd", ""), ("C2", "1uF", "B", 40, 15, "smd", ""))):
+            ("R3", "10k", "B", 30, 20, "smd", "RC-10K"), ("R10", "1M", "B", 55, 32, "through_hole", ""), ("C2", "1uF", "B", 40, 15, "smd", ""))):
         pads = "".join(f'(pad "{n}" smd rect (at {dx} 0) (size 1.5 2) (layers "{side}.Cu") (net {net}))' for n, dx, net in ((1, -1.5, 1), (2, 1.5, 2)))
         parts.append(f'(footprint "Lib:0805" (layer "{side}.Cu") (at {x} {y}) (attr {attr}) (property "Reference" "{ref}") (property "Value" "{value}") (property "MPN" "{mpn}") {pads})')
     return ('(kicad_pcb (net 0 "") (net 1 "GND") (net 2 "/a{slash}b") (gr_rect (start 5 5) (end 75 45) (stroke (width 0.1)) (layer "Edge.Cuts"))'
@@ -53,11 +53,30 @@ async function tools(){
   set(option('grps','Footprint'),true);check('grouping by footprint',rows().length===1&&rows()[0].includes('5'),JSON.stringify(rows()));set(option('grps','Footprint'),false);
   set(option('grps','Every part on its own row'),true);check('one row for each part',rows().length===5,rows().length);set(option('grps','Every part on its own row'),false);
 
+  set($('mount'),'S');check('SMD only',/of 4 placed/.test(text('total')),text('total'));set($('mount'),'H');check('through-hole only',/of 1 placed/.test(text('total'))&&rows()[0][2]==='R10',text('total'));
+  find('R2');check('searching for a filtered part shows it',text('ref')==='R2'&&$('mount').value==='',text('ref'));find('');
   let blob;w.URL.createObjectURL=b=>{blob=b;return'#'};$('csv').click();const csv=await blob.text();
   check('the BOM exports',/Designator,Value,Footprint/.test(csv)&&csv.includes('"R1, R3",10k'),csv);
   give('bomFile','small_bom.csv',csv);await until(()=>/BOM added/.test(text('board')));check('an exported BOM loads again',rows().length===4&&/All 5 parts/.test(text('msg')),text('msg'));
   give('bomFile','dnp.csv','Designator,Value,DNP\nR1,10k,\nR2,4k7,DNP\n');await until(()=>/\(2\)/.test(text('dnpl')));check('a DNP column in the BOM counts',/of 1 placed/.test(text('total')),text('total'));
   give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
+
+  /* Ticks: R1 and R3 are placed and sourced from the table test above. */
+  $('prSave').click();const ticks=await blob.text();check('ticks save to a file',JSON.parse(ticks).placed.sort().join()==='R1,R3',ticks);
+  $('reset').click();check('ticks are cleared',/^0 of 5/.test(text('total')),text('total'));
+  give('prFile','t.json',ticks);await until(()=>/^2 of 5/.test(text('total')));check('ticks load from a file',/^2 of 5/.test(text('total'))&&/2 placed, 2 sourced/.test(text('msg')),text('msg'));
+  $('msg').lastElementChild.click();check('loading ticks can be undone',/^0 of 5/.test(text('total')),text('total'));
+  give('prFile','t.json',JSON.stringify({app:'PlaceMap',board:'other',placed:['ZZ1'],sourced:[]}));await until(()=>/another board/.test(text('msg')));check('ticks of another board are refused',/another board/.test(text('msg')),text('msg'));
+  give('prFile','t.json','{}');await until(()=>/not a PlaceMap/.test(text('msg')));check('a wrong file is refused',/not a PlaceMap/.test(text('msg')),text('msg'));
+  give('prFile','t.json',ticks);await until(()=>/^2 of 5/.test(text('total')));
+
+  const share=async(copper,mine)=>{blob=null;$('shareBtn').click();$('shCopper').checked=copper;$('shTicks').checked=mine;$('shSave').click();return await until(()=>blob)};
+  const full=await share(true,true),bare=await share(false,false),kept={...localStorage};
+  for(const[page,name,total,nets]of[[full,'with ticks and copper',/^2 of 5/,false],[bare,'without them',/^0 of 5/,true]]){localStorage.clear();
+    const s=await open(URL.createObjectURL(page));await until(()=>/small.*6 parts/.test(s.text('board')));check('the shared page opens '+name,/small.*6 parts/.test(s.text('board'))&&total.test(s.text('total'))&&s.$('netQ').disabled===nets,s.text('board')+' '+s.text('total'));
+    if(!nets){s.$('reset').click();s.f.remove();const again=await open(URL.createObjectURL(page));await until(()=>/small/.test(again.text('board')));check('a shared page keeps your own ticks',/^0 of 5/.test(again.text('total')),again.text('total'));again.f.remove()}else s.f.remove()}
+  check('a shared page without copper has no net names',!(await new Response(new Blob([Uint8Array.from(atob((await bare.text()).match(/id="shared" type="text\/plain">([^<]+)/)[1]),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text()).includes('GND'));
+  localStorage.clear();for(const k in kept)localStorage.setItem(k,kept[k]);
 
   /* Find where a part is drawn from its crosshair, select another, then click that spot. */
   const cv=$('cv');cv.setPointerCapture=()=>{};
@@ -81,6 +100,10 @@ async function tools(){
   p.f.remove();localStorage.clear();
 }
 (async()=>{try{
+  if(location.search==='?tools')await tools();else await site();
+}catch(e){check('no unexpected error',false,e.stack)}
+await fetch('/__done',{method:'POST',body:JSON.stringify(results)})})();
+async function site(){
   let p=await open('./');
   check('website opens the demo board',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));
   check('a part is selected',/^[A-Z]+\d+$/.test(p.text('ref')),p.text('ref'));
@@ -90,16 +113,16 @@ async function tools(){
   await p.f.contentDocument.fonts.ready;check('the bundled font loads',[...p.f.contentDocument.fonts].some(f=>f.family.includes('Barlow')&&f.status==='loaded'));
   const reg=await Promise.race([navigator.serviceWorker.ready,sleep(15000)]);check('the offline worker starts',reg&&reg.active);
   await fetch('/__down');p.f.remove();p=await open('./');
-  check('the website works offline',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));p.f.remove();
+  check('the website works offline',await until(()=>/pic_programmer.*\d+ parts/.test(p.text('board'))),p.text('board'));
+  let page;p.f.contentWindow.URL.createObjectURL=b=>{page=b;return'#'};p.$('shareBtn').click();p.$('shSave').click();await until(()=>page);const h=page?await page.text():'';
+  check('the website shares a page offline, fonts included',/id="shared" type="text\/plain">H4sI/.test(h)&&h.includes('data:font/woff2')&&!h.includes('id="demoBtn"'),h.length);p.f.remove();
   await fetch('/__up').catch(()=>{});for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();
   p=await open('PlaceMap_portable.html');
   check('the portable page shows the start screen',await until(()=>!p.$('start').hidden),p.text('board'));check('the portable page has no website links',!p.$('demoBtn'));p.f.remove();
   p=await open('__launcher.html');
   check('the launcher page loads board and BOM',await until(()=>/\d+ parts, BOM added/.test(p.text('board'))),p.text('board'));check('only BOM parts are counted',/of 3 placed/.test(p.text('total')),p.text('total'));
-  p.f.remove();localStorage.clear();
-  await tools();
-}catch(e){check('no unexpected error',false,e.stack)}
-await fetch('/__done',{method:'POST',body:JSON.stringify(results)})})();
+  p.f.remove();
+}
 </script>"""
 
 
@@ -140,7 +163,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if down:  # drop the connection, like a lost network
             self.close_connection = True
             return self.connection.close()
-        if self.path == "/__test.html":
+        if self.path.startswith("/__test.html"):
             return self.send(HARNESS.encode())
         if self.path == "/__launcher.html":
             return self.send(launcher_page())
@@ -170,7 +193,7 @@ def browser():
     raise SystemExit("Chrome or Edge was not found. Set CHROME to its path.")
 
 
-def main():
+def run(part):
     for f in DIST.rglob("*"):
         if f.suffix in (".html", ".bat", ".js") and b"fonts.googleapis.com" in f.read_bytes():
             raise SystemExit(f"{f.name} still loads a font from the internet")
@@ -178,7 +201,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         proc = subprocess.Popen([browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}",
-                                 f"http://127.0.0.1:{server.server_port}/__test.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                 f"http://127.0.0.1:{server.server_port}/__test.html?{part}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         finished = done.wait(60)
         proc.terminate()
         proc.wait(10)
@@ -191,5 +214,13 @@ def main():
     sys.exit(0 if results and all(r["ok"] for r in results) else 1)
 
 
+def main():
+    """Each half has its own server and browser, so they can run at the same time."""
+    halves = [subprocess.Popen([sys.executable, __file__, part], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for part in ("site", "tools")]
+    for h in halves:
+        print(h.communicate()[0], end="")
+    sys.exit(1 if any(h.returncode for h in halves) else 0)
+
+
 if __name__ == "__main__":
-    main()
+    run(sys.argv[1]) if len(sys.argv) > 1 else main()

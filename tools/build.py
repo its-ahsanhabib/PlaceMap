@@ -45,7 +45,7 @@ def build():
         raise SystemExit("the launcher head must not contain the page's first line")
     (DIST / "PlaceMap.bat").write_text(head + single, encoding="utf-8", newline="\r\n")
 
-    offline = [p for p in sorted(DIST.rglob("*")) if p.suffix in (".html", ".woff2", ".png", ".svg", ".webmanifest", ".kicad_pcb") and p.name != "PlaceMap_portable.html"]
+    offline = [p for p in sorted(DIST.rglob("*")) if p.suffix in (".html", ".woff2", ".png", ".svg", ".webmanifest", ".kicad_pcb")]
     worker = (ROOT / "sw.js").read_text(encoding="utf-8")
     digest = hashlib.sha256(worker.encode())
     for p in offline:
