@@ -1,6 +1,7 @@
 # PlaceMap
 
-A hand-assembly helper for Altium, KiCad, Eagle, Fusion and EasyEDA boards.
+A hand-assembly helper for Altium, KiCad, Eagle, Fusion and EasyEDA boards, and for
+any other board from its Gerber and pick-and-place files.
 Pick a part in the list and every place it goes lights up on the board. Step
 through them one by one and tick each one off as you solder it, or work from a
 full interactive BOM table.
@@ -14,9 +15,9 @@ Everything runs in your browser. Your PCB and BOM never leave your computer.
 1. Open the page in Chrome or Edge.
 2. Load your design:
    - **Open project folder** finds the board and its BOM by itself.
-   - **Open PCB file** opens one board file.
+   - **Open PCB file** opens one board file, a zip, or a set of Gerber files.
    - **Add BOM** adds a `.xlsx`, `.csv`, `.tsv` or `.txt` BOM.
-   - You can also drag the project folder onto the page.
+   - You can also drag a folder or files onto the page.
 
 | Program | File |
 |---|---|
@@ -25,18 +26,38 @@ Everything runs in your browser. Your PCB and BOM never leave your computer.
 | Eagle 6 or newer, Fusion Electronics | `.brd`, `.fbrd` |
 | EasyEDA Standard | `.json` from **Document > EasyEDA File Source** |
 | Allegro and others | the generic `.json` of [InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom/wiki/Usage) |
+| Any other program, such as EasyEDA Pro | Gerber, drill and pick-and-place files, loose or in a zip |
 
-EasyEDA Pro files are not supported. In Eagle files, copper areas are shown as
+In Eagle files, copper areas are shown as
 drawn, without the gaps around other nets.
 
 The website opens with a demo board. After the first visit it also works
 offline, and you can install it as an app from the browser's address bar or menu.
 
+### Gerber and pick-and-place files
+
+Use the program's own board file when you can; it holds more. Otherwise open these
+together, as a folder, a zip or several selected files:
+
+- top and bottom copper, solder mask and silkscreen, and the board outline
+- the drill files
+- the pick-and-place file, also called centroid, CPL or position file: a table with
+  a designator, X and Y, and ideally the rotation, side, value and footprint
+- the BOM, if you have one
+
+Some programs, such as KiCad, write part and net names into the Gerber files. Then
+every pad goes to the right part, and the pick-and-place file is optional.
+
+Without those names, PlaceMap matches pads to parts by position. It also finds a
+different zero point or a mirrored bottom side by itself. This is a good guess, not
+a certain one: check a few parts before you solder. Large connectors can miss some
+pads, there are no net names, and pin 1 is not marked.
+
 ### One-click launcher (Windows)
 
 1. On the website, choose **About > Launcher (.bat)** and save `PlaceMap.bat` in
    your PCB project folder. It finds Altium, KiCad, Eagle and Fusion boards; open
-   `.json` boards from the page instead.
+   `.json` boards and Gerber files from the page instead.
 2. Double-click it. The page opens with the board and BOM already loaded.
 
 It looks in that folder and its subfolders, writes the finished page to

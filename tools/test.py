@@ -1,6 +1,7 @@
 """Check the built site in headless Chrome. Run tools/build.py first. Needs Python 3 and Chrome or Edge."""
 import base64
 import http.server
+import io
 import json
 import os
 import shutil
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import zipfile
 from pathlib import Path
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
@@ -48,6 +50,34 @@ IBOM = json.dumps({"spec_version": 1, "components": [
                                 "pads": [{"layers": [s], "pos": [x, 450], "size": [60, 30], "angle": 90, "shape": "rect", "type": "smd", "pin1": 1, "net": "GND"}]} for r, x, s in (("R1", 300, "F"), ("C1", 700, "B"))],
                 "tracks": {s: [{"start": [300, 450], "end": [500, 500], "width": 10, "net": "GND"}, {"start": [500, 500], "end": [500, 500], "width": 24, "net": "GND", "drillsize": 12}] for s in "FB"},
                 "zones": {"F": [], "B": [{"polygons": [[[10, 900], [900, 900], [900, 990]]], "net": "GND"}]}}})
+
+# The same two parts, a header and a via as plain Gerber files: no names inside, and drills without decimal points.
+def gerber(apertures, body):
+    return "%FSLAX33Y33*%\n%MOMM*%\n" + "".join(f"%ADD{a}*%\n" for a in apertures) + body + "\nM02*\n"
+
+
+TOP = "D10*\nX10000Y19000D03*\nY21000D03*\nD13*\nX30000Y10000D03*\nD11*\nX32540D03*\n"
+GERBERS = {
+    "job/plot.GTL": gerber(["10R,0.5X1", "11C,1.6", "12C,0.3", "13R,1.6X1.6", "14C,0.8"], TOP + "D14*\nX20000Y10000D03*\nD12*\nX10000Y19000D02*\nG01X20000Y10000D01*"),
+    "job/plot.GBL": gerber(["10R,1X0.5", "11C,1.6", "14C,0.8"], "D10*\nX29000Y20000D03*\nX31000D03*\nD11*\nX30000Y10000D03*\nX32540D03*\nD14*\nX20000D03*\nG36*\nX1000Y1000D02*\nX39000D01*\nY5000D01*\nX1000Y1000D01*\nG37*"),
+    "job/plot.GTS": gerber(["10R,0.6X1.1", "11C,1.7", "13R,1.7X1.7"], TOP), "job/plot.GBS": gerber(["10R,1.1X0.6", "11C,1.7"], "D10*\nX29000Y20000D03*\nX31000D03*\nD11*\nX30000Y10000D03*\nX32540D03*"),
+    "job/plot.GTO": gerber(["10C,0.2"], "G75*\nD10*\nX5000Y5000D02*\nG03X7000Y5000I1000J0D01*"),
+    "job/plot.GKO": gerber(["10C,0.1"], "D10*\nX0Y0D02*\nX40000D01*\nY30000D01*\nX0D01*\nY0D01*"),
+    "job/plot.TXT": "M48\nMETRIC,LZ\nT01C0.4\nT02C1.0\nT03C3.0\n%\nT01\nX02Y01\nT02\nX03Y01\nX03254\nT03\nX005Y025\nM30\n"}
+PLACES = ("Altium Designer Pick and Place Locations\n\nUnits used: mil\n\nDesignator,Comment,Layer,Footprint,Center-X(mil),Center-Y(mil),Rotation\n"
+          "R1,10k,TopLayer,0805,393.7008,787.4016,90\nC1,1uF,BottomLayer,0805,1181.1024,787.4016,0\nJ1,HDR,TopLayer,HDR1X2,1231.1024,393.7008,0\n")
+
+
+NAMED = {"x2.gtl": gerber(["10R,1X0.5"], "%TF.FileFunction,Copper,L1,Top*%\nD10*\n%TO.P,R1,1*%\n%TO.N,GND*%\nX1000Y1000D03*\n%TO.P,R1,2*%\nX3000D03*\n%TO.P,U1,1*%\nX9000D03*")}
+
+
+def packed(files):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in files.items():
+            z.writestr(name, text)
+    return out.getvalue()
+
 
 HARNESS = r"""<!DOCTYPE html><body><script>
 const results=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -109,6 +139,17 @@ async function tools(){
     give('pcbFile',f.replace('_','.'),await(await fetch('__f/'+f)).arrayBuffer());await until(()=>new RegExp('^'+f.replace('_','.')+', 2 parts').test(text('board')));
     check(b.kind+': opens, and do-not-place is found',/of 1 placed/.test(text('total')),text('board')+' '+text('total'))}
   const eb=await read('a_brd');check('Eagle: ring from the design rules, curved edge, hole and logo',Math.abs(eb.parts[1].pads[1][3]-1.508)<.002&&eb.box[0]<-14&&eb.free.length===1&&eb.silk.length===1,JSON.stringify([eb.parts[1].pads[1],eb.box,eb.free.length,eb.silk.length]));
+  /* Gerber sets. The zip has everything; then the same without the placement file, which is added last. */
+  const G=()=>/^plot, 3 parts/.test(text('board'));give('pcbFile','all.zip',await(await fetch('__f/g_all')).arrayBuffer());await until(G);
+  check('Gerber zip: parts, values and BOM',G()&&/BOM added/.test(text('board'))&&/of 3 placed/.test(text('total'))&&/matched by position/.test(text('msg')),text('board')+' '+text('msg'));
+  const zf=await w.eval('PlaceMap').zipFiles(new w.File([await(await fetch('__f/g_all')).arrayBuffer()],'all.zip')),gs=(await w.eval('PlaceMap').gerberSets(zf)).sets[0],gb=w.eval('PlaceMap').gerberBoard(gs.set,gs.tabs,'x'),gp=Object.fromEntries(gb.parts.map(p=>[p.r,p]));
+  const has=(p,x,y)=>p.pads.some(d=>near(d,x,y));
+  check('Gerber: pads go to the right parts',gp.R1.pads.length===2&&has(gp.R1,10,-19)&&has(gp.R1,10,-21)&&gp.R1.s==='T'&&gp.C1.pads.length===2&&has(gp.C1,29,-20)&&gp.C1.s==='B'&&gp.J1.pads.length===2&&gp.J1.pads.every(d=>d[6]==='A'&&d[7]===1),JSON.stringify(gb.parts.map(p=>[p.r,p.s,p.pads])));
+  check('Gerber: edge, track, via, hole, zone and arc',gb.box.join()==='0,-30,40,0'&&gb.tracks.length===1&&gb.vias.length===1&&gb.vias[0][3]===.4&&gb.free.length===1&&gb.free[0][7]===3&&gb.zones.length===1&&gb.silk[0].length>10&&Math.abs(Math.max(...gb.silk[0].filter((_,i)=>i>2&&i%2))+4)<.01,JSON.stringify([gb.box,gb.tracks,gb.vias,gb.free,gb.zones.length,gb.silk]));
+  give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
+  give('pcbFile','bare.zip',await(await fetch('__f/g_bare')).arrayBuffer());await until(()=>/pick-and-place/.test(text('msg')));check('Gerbers alone ask for the placement file',/open the pick-and-place file/.test(text('msg'))&&/^small/.test(text('board')),text('msg')+' '+text('board'));
+  give('bomFile','places.csv',await(await fetch('__f/g_pos')).arrayBuffer());await until(G);check('the placement file completes the board',G(),text('board')+' '+text('msg'));
+  give('pcbFile','x2.zip',await(await fetch('__f/g_x2')).arrayBuffer());await until(()=>/^x2, 2 parts/.test(text('board')));check('Gerbers that name their parts open alone',/^x2, 2 parts/.test(text('board')),text('board')+' '+text('msg'));
   give('pcbFile','old.brd','\x10\x80binary');await until(()=>/Eagle 6/.test(text('msg')));check('an old Eagle file is explained',/Eagle 6/.test(text('msg')),text('msg'));
   give('pcbFile','small.kicad_pcb',await(await fetch('__small')).arrayBuffer());await until(()=>/6 parts$/.test(text('board')));
 
@@ -219,7 +260,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/__launcher.html":
             return self.send(launcher_page())
         if self.path.startswith("/__f/"):
-            return self.send({"a_brd": EAGLE, "b_json": EASYEDA, "c_json": IBOM}[self.path[5:]].encode())
+            data = {"a_brd": EAGLE, "b_json": EASYEDA, "c_json": IBOM, "g_pos": PLACES, "g_bare": packed(GERBERS), "g_x2": packed(NAMED),
+                    "g_all": packed({**GERBERS, "job/Pick Place.csv": PLACES, "job/bom.csv": "Designator,Value\nR1,10k\nC1,1uF\nJ1,HDR\n"})}[self.path[5:]]
+            return self.send(data if isinstance(data, bytes) else data.encode())
         if self.path == "/__small":
             return self.send(small_board())
         super().do_GET()

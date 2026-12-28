@@ -76,8 +76,8 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
   <select id="pcbSel" aria-label="Board in this project" hidden></select><select id="bomSel" aria-label="BOM in this project" hidden></select>
   <select id="layout" aria-label="Layout"><option value="steps">Step by step</option><option value="right">Table beside board</option><option value="below">Table below board</option><option value="only">Table only</option></select>
   <label class="file dir">Open project folder<input type="file" id="dirFile" webkitdirectory multiple></label>
-  <label class="file">Open PCB file<input type="file" id="pcbFile" accept=".pcbdoc,.kicad_pcb,.PcbDoc,.brd,.fbrd,.json"></label>
-  <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt"></label>
+  <label class="file">Open PCB file<input type="file" id="pcbFile" multiple accept=".pcbdoc,.kicad_pcb,.PcbDoc,.brd,.fbrd,.json,.zip,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gko,.gm1,.gml,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.drd,.xln,.txt,.csv,.xlsx,.pos,.mnt,.mnb"></label>
+  <label class="file">Add BOM<input type="file" id="bomFile" accept=".xlsx,.csv,.tsv,.txt,.pos,.mnt,.mnb"></label>
   <button id="shareBtn" disabled>Share</button><button id="aboutBtn">About</button>
 </header>
 <main class="map" id="map">
@@ -97,7 +97,7 @@ dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#about a.file{co
     </div></details>
     <button id="netOff" title="Clear the net highlight" hidden></button>
   </div>
-  <div id="start" hidden><h2>Drop your project folder here</h2><p>It finds the board and the BOM by itself. Works with Altium, KiCad, Eagle, Fusion and EasyEDA Standard boards. Your files stay on this computer.</p><label class="file" for="dirFile">Open project folder</label><p>Or open one PCB file with the button at the top.</p></div>
+  <div id="start" hidden><h2>Drop your project folder here</h2><p>It finds the board and the BOM by itself. Works with Altium, KiCad, Eagle, Fusion and EasyEDA Standard boards, or with Gerber files plus a pick-and-place file. Your files stay on this computer.</p><label class="file" for="dirFile">Open project folder</label><p>Or open a PCB file or a zip with the button at the top.</p></div>
   <div id="msg" role="status" hidden><span></span><button hidden>Undo</button></div>
 </main>
 <style>
@@ -178,6 +178,7 @@ td.r button{all:unset;cursor:pointer;border-radius:3px;padding:0 2px}td.r button
   <h2 id="aboutT">PlaceMap</h2>
   <p>A hand-assembly helper for circuit boards. Your files are read in this browser and are never uploaded.</p>
   <p>Opens Altium <b>.PcbDoc</b>, KiCad <b>.kicad_pcb</b>, Eagle and Fusion <b>.brd</b> / <b>.fbrd</b>, EasyEDA Standard <b>.json</b> and InteractiveHtmlBom generic <b>.json</b>.</p>
+  <p>For any other program, open its <b>Gerber and drill files</b> together with the <b>pick-and-place file</b>, loose or in a zip. If the Gerber files do not name their parts, pads are matched to parts by position. Check a few parts first, and note that pin 1 is not marked then.</p>
   <h3>Credits</h3>
   <p>Created by <b>Erfan Mahmud Tushar</b> (<a href="https://github.com/TheSnowFall" target="_blank" rel="noopener">@TheSnowFall</a>), who kindly handed this version over to be developed further. Thank you!</p>
   <p>Inspired by <a href="https://github.com/openscopeproject/InteractiveHtmlBom" target="_blank" rel="noopener">InteractiveHtmlBom</a>.</p>
@@ -599,12 +600,315 @@ function ibom(d,name){
 /* True for a JSON file that holds a board, not PlaceMap's own ticks file. */
 const isBoardJson=t=>/"pcbdata"\s*:/.test(t)||/\\?"shape\\?"\s*:/.test(t)&&/~/.test(t);
 
+/* ---------- Gerber, drill and pick-and-place files. Gerber's Y axis points up; it is turned at the end. ---------- */
+/* What a Gerber file holds: [kind,side] with c copper, m mask, s silkscreen, e board edge, d drill, p placement; null for anything else. */
+function layerOf(name,t){
+  const fn=/TF\.FileFunction,([^*%\r\n]+)/.exec(t.slice(0,20000));
+  if(fn){const a=fn[1].toLowerCase().split(',').map(s=>s.trim()),s=a.includes('top')?'T':a.includes('bot')?'B':'';
+    return a[0]==='copper'?s?['c',s]:null:a[0]==='soldermask'&&s?['m',s]:a[0]==='legend'&&s?['s',s]:a[0]==='profile'?['e','']:a[0]==='component'&&s?['p',s]:/plated/.test(a[0])?['d',a[0]==='nonplated'?0:1]:null}
+  const n=name.replace(/^.*\//,'').toLowerCase(),x=(/\.([^.]+)$/.exec(n)||[])[1]||'',
+    E={gtl:'cT',gbl:'cB',gts:'mT',gbs:'mB',gto:'sT',gbo:'sB',cmp:'cT',sol:'cB',stc:'mT',sts:'mB',plc:'sT',pls:'sB',gko:'e',gm1:'e',gml:'e',gm:'e',oln:'e',gtp:'-',gbp:'-',crc:'-',crs:'-',gpt:'-',gpb:'-',gg1:'-',gd1:'-'}[x];
+  if(E)return E==='-'?null:[E[0],E[1]||''];
+  if(/^g(p|m|d|g|\d)\d*$/.test(x)&&x!=='gbr')return null;
+  if(/paste|cream|stencil|assembl|courtyard|fab|drill.?(map|draw|guide)|inner|in\d+[_.]cu/.test(n))return null;
+  if(/edge|outline|profile|border|contour|dimension|board.?shape/.test(n))return['e',''];
+  const s=/bot|back|solder.?side|(^|[^a-z])b[_.](cu|mask|silk)/.test(n)?'B':/top|front|component.?side|(^|[^a-z])f[_.](cu|mask|silk)/.test(n)?'T':'';if(!s)return null;
+  return/mask|resist|stop|smt?\b/.test(n)?['m',s]:/silk|legend|overlay|screen/.test(n)?['s',s]:/cu\b|copper|layer|signal|top|bot/.test(n)?['c',s]:null;
+}
+const isGerber=t=>/%FS[LTAI]*X\d/.test(t.slice(0,60000))||/%MO(MM|IN)\*%/.test(t.slice(0,60000))&&/D0?[123]\*/.test(t);
+const isDrill=t=>/^\s*(;[^\n]*\n\s*|%\s*\n)*M48\b/.test(t)||/^T\d+C[\d.]+/m.test(t.slice(0,9000))&&/^X[-+\d.]+Y/m.test(t);
+/* The sums inside aperture macros: + - x / ( ) $n. */
+function sum(s,v){let i=0;s=s.replace(/\s/g,'');
+  const atom=()=>{if(s[i]==='-'){i++;return-atom()}if(s[i]==='+'){i++;return atom()}if(s[i]==='('){i++;const r=add();i++;return r}
+    const m=/^(\$\d+|\d*\.?\d+(?:e[-+]?\d+)?|\d+\.)/i.exec(s.slice(i));if(!m){i=s.length;return 0}i+=m[0].length;return m[0][0]==='$'?v[+m[0].slice(1)]||0:+m[0]},
+    mul=()=>{let r=atom();while(/[x/]/i.test(s[i]||''))r=s[i++]==='/'?r/atom():r*atom();return r},add=()=>{let r=mul();while(s[i]==='+'||s[i]==='-')r=s[i++]==='-'?r-mul():r+mul();return r};return add()}
+const ringAt=(x,y,d)=>arcPts(x,y,d/2,0,345);
+/* A macro as {k,x,y,w,h,r(turn),q(round)} when it is a plain shape, otherwise {k:'p',g:rings}. */
+function macro(body,args,u){
+  const v=[0,...args],out=[],cir=[];let odd=false;
+  for(let l of body){l=l.trim();if(!l||/^0(\s|$)/.test(l))continue;const as=/^\$(\d+)=(.*)$/.exec(l);if(as){v[+as[1]]=sum(as[2],v);continue}
+    const a=l.split(',').map(s=>sum(s,v)),turn=(g,d)=>{const c=Math.cos(rad(d||0)),s=Math.sin(rad(d||0)),o=[];for(let i=0;i<g.length;i+=2)o.push((g[i]*c-g[i+1]*s)*u,(g[i]*s+g[i+1]*c)*u);return o};
+    const box=(x,y,w,h)=>[x-w/2,y-h/2,x+w/2,y-h/2,x+w/2,y+h/2,x-w/2,y+h/2];
+    if(a[0]!==7&&a[0]!==6&&!a[1]){odd=true;continue}
+    if(a[0]===1){if(a[2]>0){const p=turn([a[3],a[4]],a[5]);cir.push([...p,a[2]*u]);out.push(ringAt(...p,a[2]*u))}}
+    else if(a[0]===20||a[0]===2){const[,,w,x1,y1,x2,y2,r]=a,L=Math.hypot(x2-x1,y2-y1);if(L&&w){const nx=(y1-y2)/L*w/2,ny=(x2-x1)/L*w/2;out.push(turn([x1+nx,y1+ny,x1-nx,y1-ny,x2-nx,y2-ny,x2+nx,y2+ny],r))}}
+    else if(a[0]===21){if(a[2]&&a[3])out.push(turn(box(a[4],a[5],a[2],a[3]),a[6]))}
+    else if(a[0]===22){if(a[2]&&a[3])out.push(turn(box(a[4]+a[2]/2,a[5]+a[3]/2,a[2],a[3]),a[6]))}
+    else if(a[0]===4){const n=a[2]*2+2,g=a.slice(3,3+n);if(g.at(-2)===g[0]&&g.at(-1)===g[1])g.length-=2;out.push(turn(g,a[3+n]))}
+    else if(a[0]===5){const g=[];for(let i=0;i<a[2];i++){const t=2*Math.PI*i/a[2];g.push(a[3]+a[5]/2*Math.cos(t),a[4]+a[5]/2*Math.sin(t))}out.push(turn(g,a[6]))}
+    else if(a[0]===7){out.push(ringAt(...turn([a[1],a[2]],a[6]),a[3]*u));odd=true}}
+  const four=g=>{if(g.length!==8)return null;const w=Math.hypot(g[2]-g[0],g[3]-g[1]),h=Math.hypot(g[4]-g[2],g[5]-g[3]);
+    if(!w||!h||Math.abs(g[0]+g[4]-g[2]-g[6])+Math.abs(g[1]+g[5]-g[3]-g[7])>.004||Math.abs((g[2]-g[0])*(g[4]-g[2])+(g[3]-g[1])*(g[5]-g[3]))/w/h>.01)return null;
+    return{x:(g[0]+g[4])/2,y:(g[1]+g[5])/2,w,h,r:Math.atan2(g[3]-g[1],g[2]-g[0])*180/Math.PI}};
+  if(!odd&&out.length===1){if(cir.length)return{k:'o',x:cir[0][0],y:cir[0][1],w:cir[0][2],h:cir[0][2],r:0};const f=four(out[0]);if(f)return{k:'b',...f}}
+  /* Four equal corner circles with a body between them: a rounded rectangle. */
+  if(!odd&&cir.length===4&&out.length>4&&cir.every(c=>Math.abs(c[2]-cir[0][2])<.002)){const[a,b,c,d]=cir,D=a[2],o=[b,c,d].sort((p,q)=>Math.hypot(p[0]-a[0],p[1]-a[1])-Math.hypot(q[0]-a[0],q[1]-a[1]));
+    const f=four([a[0],a[1],o[0][0],o[0][1],o[2][0],o[2][1],o[1][0],o[1][1]]);
+    if(f){const w=f.w+D,h=f.h+D,cs=Math.cos(rad(f.r)),sn=Math.sin(rad(f.r));
+      if(out.every(g=>g.every((_,i)=>i%2||Math.abs((g[i]-f.x)*cs+(g[i+1]-f.y)*sn)<w/2+.01&&Math.abs((g[i+1]-f.y)*cs-(g[i]-f.x)*sn)<h/2+.01)))return{k:'r',x:f.x,y:f.y,w,h,r:f.r,q:D/2/Math.min(w,h)}}}
+  return out.length?{k:'p',g:out}:null;
+}
+/* Reads one Gerber layer into {f:flashes,l:lines,r:regions}. Each carries its net, part and pin when the file names them. */
+function gerber(t){
+  const out={f:[],l:[],r:[]},AP={},AM={},cur={n:'',c:'',p:''};let to=out,fn='',u=1,dec=[6,6],dig=[9,9],lead=true,rel=false,ap=null,x=0,y=0,op=2,g=1,multi=true,dark=true,reg=null,line=null,lr=0,lm='N',ls=1,sr=null,ab=[];
+  const extra={};
+  const un=s=>s.replace(/\\u([0-9a-f]{4})/gi,(_,h)=>String.fromCharCode(parseInt(h,16)));
+  const attr=s=>{const a=s.split(','),k=a[0],v=a.slice(1).map(un);line=null;
+    if(k==='TA.AperFunction')fn=v.join(',');else if(k==='TO.N')cur.n=/^(N\/C)?$/.test(v[0]||'')?'':v[0].replace(/\{slash\}/g,'/');else if(k==='TO.C')cur.c=v[0]||'';else if(k==='TO.P'){cur.c=v[0]||cur.c;cur.p=v[1]||''}
+    else if(/^TO\.C/.test(k))extra[k.slice(3)]=v.join(',');
+    else if(k==='TD'){fn='';cur.n=cur.c=cur.p='';for(const e in extra)delete extra[e]}else if(k==='TD.AperFunction')fn='';else if(k==='TD.N')cur.n='';else if(k==='TD.C')cur.c='';else if(k==='TD.P')cur.p='';else if(/^TD\.C/.test(k))delete extra[k.slice(3)]};
+  const num=(s,i)=>{if(s.includes('.'))return+s*u;const m=s[0]==='-'?-1:1;s=s.replace(/^[-+]/,'');if(!lead)s=s.padEnd(dig[i],'0');return m*s/10**dec[i]*u};
+  const flash=(a,x,y,o)=>{if(!a||!dark)return;if(a.block){for(const k in a.block)for(const e of a.block[k])to[k].push(moved(e,x,y));return}if(a.k)to.f.push({...a,x,y,dx:a.x||0,dy:a.y||0,lr,lm,ls,...o})};
+  const moved=(e,dx,dy)=>e.pts?{...e,pts:e.pts.map((v,i)=>v+(i%2?dy:dx))}:e.g&&!e.k?{...e,g:e.g.map(r=>r.map((v,i)=>v+(i%2?dy:dx)))}:{...e,x:e.x+dx,y:e.y+dy};
+  const arc=(X,Y,I,J)=>{let cx=x+I,cy=y+J;const A=(px,py)=>Math.atan2(py-cy,px-cx)*180/Math.PI,sweep=()=>{let d=A(X,Y)-A(x,y);if(g===3){while(d<=1e-7)d+=360}else while(d>=-1e-7)d-=360;return d};
+    if(!multi){let best=1e9,c=null;for(const s of[1,-1])for(const q of[1,-1]){cx=x+s*Math.abs(I);cy=y+q*Math.abs(J);const e=Math.abs(Math.hypot(x-cx,y-cy)-Math.hypot(X-cx,Y-cy)),d=Math.abs(sweep());if(d<=90.5&&e<best){best=e;c=[cx,cy]}}if(!c)return[X,Y];[cx,cy]=c}
+    const a=A(x,y),p=arcPts(cx,cy,Math.hypot(x-cx,y-cy),a,a+sweep()).slice(2);p[p.length-2]=X;p[p.length-1]=Y;return p};
+  const word=s=>{
+    const c=/^G0?4(?!\d)\s*(?:#@!\s*(.*))?/.exec(s);if(c){if(c[1])attr(c[1].trim());return}
+    let I=0,J=0,X=x,Y=y,D=null,xy=false;s=s.replace(/\s/g,'');
+    for(const m of s.matchAll(/([GDXYIJM])([-+]?[\d.]+)/g)){const v=m[2];
+      if(m[1]==='G'){const n=+v;if(n>=1&&n<=3){g=n}else if(n===36){reg={g:[],...at()};line=null}else if(n===37){if(reg){const q=reg.g.filter(r=>r.length>=6);if(q.length&&dark)to.r.push({...reg,g:q})}reg=null}
+        else if(n===74)multi=false;else if(n===75)multi=true;else if(n===70)u=25.4;else if(n===71)u=1;else if(n===90)rel=false;else if(n===91)rel=true}
+      else if(m[1]==='X'){X=num(v,0)+(rel?x:0);xy=true}else if(m[1]==='Y'){Y=num(v,1)+(rel?y:0);xy=true}else if(m[1]==='I'){I=num(v,0);xy=true}else if(m[1]==='J'){J=num(v,1);xy=true}
+      else if(m[1]==='D')D=+v}
+    if(D>=10){ap=AP[D]||null;line=null;D=null;if(!xy)return}
+    if(D===null){if(!xy)return}else op=D;
+    if(op===2){if(xy||D!==null){line=null;if(reg)reg.g.push([X,Y])}}
+    else if(op===1){const p=g===1?[X,Y]:arc(X,Y,I,J);
+      if(reg){if(!reg.g.length)reg.g.push([x,y]);const q=reg.g.at(-1);for(const v of p)q.push(v)}
+      else if(dark&&ap){if(!line){line={w:ap.k==='o'&&!ap.block?ap.w*ls:Math.min(ap.w||.1,ap.h||.1)*ls,sq:ap.k!=='o',pts:[x,y],fn:ap.fn,...at()};to.l.push(line)}for(const v of p)line.pts.push(v)}}
+    else if(op===3){line=null;flash(ap,X,Y,{...at(),...(Object.keys(extra).length?{extra:{...extra}}:{})})}
+    x=X;y=Y};
+  const at=()=>({n:cur.n,c:cur.c,p:cur.p});
+  const ends=()=>{if(!sr)return;const add={f:[],l:[],r:[]};for(let i=0;i<sr.nx;i++)for(let j=0;j<sr.ny;j++)if(i||j)for(const k in add)for(const e of to[k].slice(sr.at[k]))add[k].push(moved(e,i*sr.dx,j*sr.dy));for(const k in add)for(const e of add[k])to[k].push(e);sr=null;line=null};
+  const command=s=>{const ws=s.split('*').map(w=>w.trim());const h=ws[0];let m;line=null;
+    if(/^AM/.test(h)){AM[h.slice(2)]=ws.slice(1).filter(Boolean);return}
+    for(const w of ws){if(!w)continue;
+      if(/^T[FAOD](\.|$)/.test(w))attr(w);
+      else if(m=/^FS([LTD]?)([AI]?).*?X(\d)(\d)Y(\d)(\d)/.exec(w)){lead=m[1]!=='T';rel=m[2]==='I';dec=[+m[4],+m[6]];dig=[+m[3]+ +m[4],+m[5]+ +m[6]]}
+      else if(/^MOIN/.test(w))u=25.4;else if(/^MOMM/.test(w))u=1;
+      else if(m=/^ADD(\d+)([^,]+)(?:,(.*))?$/.exec(w)){const a=(m[3]||'').split('X').map(Number),k=m[2];let o=null;
+        if(k==='C')o={k:'o',w:a[0]*u,h:a[0]*u};else if(k==='R')o={k:'b',w:a[0]*u,h:a[1]*u};else if(k==='O')o={k:'o',w:a[0]*u,h:a[1]*u};
+        else if(k==='P'){const g=[];for(let i=0;i<a[1];i++){const t=rad((a[2]||0)+360*i/a[1]);g.push(a[0]*u/2*Math.cos(t),a[0]*u/2*Math.sin(t))}o={k:'p',g:[g],w:a[0]*u,h:a[0]*u}}
+        else if(AM[k])o=macro(AM[k],a,u);AP[+m[1]]=o?{...o,fn}:null}
+      else if(m=/^LP([DC])/.exec(w))dark=m[1]==='D';else if(m=/^LM(\w+)/.exec(w))lm=m[1];else if(m=/^LR(.+)/.exec(w))lr=+m[1]||0;else if(m=/^LS(.+)/.exec(w))ls=+m[1]||1;
+      else if(m=/^SR(?:X(\d+)Y(\d+)I([-\d.]+)J([-\d.]+))?/.exec(w)){ends();if(m[1]&&m[1]*m[2]>1&&m[1]*m[2]<400)sr={nx:+m[1],ny:+m[2],dx:m[3]*u,dy:m[4]*u,at:{f:to.f.length,l:to.l.length,r:to.r.length}}}
+      else if(m=/^ABD(\d+)/.exec(w)){const b={f:[],l:[],r:[]};AP[+m[1]]={block:b,fn};ab.push(to);to=b}else if(w==='AB')to=ab.pop()||out;
+      else word(w)}};
+  for(let i=0;i<t.length;){if(t[i]==='%'){let j=t.indexOf('%',i+1);if(j<0)j=t.length;command(t.slice(i+1,j).replace(/[\r\n]/g,''));i=j+1}
+    else{const j=t.indexOf('*',i),k=t.indexOf('%',i);let e=j<0?t.length:j;if(k>=0&&k<e){i=k;continue}const w=t.slice(i,e).trim();if(w){if(/^M0?2|^M00/.test(w))break;word(w)}i=e+1}}
+  ends();return out;
+}
+/* A drill file as [{x,y,d,l(length of a slot),q(plated 1/0/null),via}]. Files without decimal points do not always say how to read them, so fmt can say it. */
+function drill(t,name,fmt){
+  const out=[],T={};let u=/^\s*(INCH|M72)/m.test(t)?25.4:/^\s*(METRIC|M71)/m.test(t)?1:0,q=/TF\.FileFunction,NonPlated|TYPE=NON_PLATED/i.test(t)?0:/TF\.FileFunction,Plated|TYPE=PLATED/i.test(t)?1:/npth|non.?plated/i.test(name)?0:/pth|plated/i.test(name)?1:null,q0=q,via=/[_-]via\b/i.test(name),cur=null,x=0,y=0,head=true,rout=false,down=false,sx=0,sy=0,plain=false,v0=via;
+  if(!u)u=/;.*\binch/i.test(t)?25.4:1;const lz=/(INCH|METRIC),LZ/.test(t),ff=/FILE_FORMAT=(\d):(\d)/.exec(t),z=/(?:INCH|METRIC),[LT]Z,(0+)\.(0+)/.exec(t);
+  fmt=fmt||{u,a:ff?+ff[1]:z?z[1].length:u>1?2:3,b:ff?+ff[2]:z?z[2].length:u>1?4:3,lz};
+  const num=s=>{if(s.includes('.'))return+s*(fmt.u||u);plain=true;const m=s[0]==='-'?-1:1;s=s.replace(/^[-+]/,'');if(fmt.lz)s=s.padEnd(fmt.a+fmt.b,'0');return m*s/10**fmt.b*fmt.u},put=(a,b,c,d)=>{if(cur)out.push({x:(a+c)/2,y:(b+d)/2,d:cur.d,l:Math.hypot(a-c,b-d),r:Math.atan2(d-b,c-a)*180/Math.PI,q:cur.q,via:cur.via})};
+  for(let l of t.split(/\r?\n/)){l=l.trim();let m;
+    if(l[0]===';'){if(m=/TA\.AperFunction,(\w+),(\w+),?(\w*)/.exec(l)){q=m[1]==='NonPlated'?0:1;via=m[3]==='ViaDrill'}else if(/TYPE=NON_PLATED/i.test(l))q=0;else if(/TYPE=PLATED/i.test(l))q=1;else if(/TD\.AperFunction|TD\s*$/.test(l)){q=q0;via=v0}continue}
+    if(m=/^T(\d+).*?C([\d.]+)/.exec(l)){T[+m[1]]={d:+m[2]*u,q,via};continue}
+    if(l==='%'||l==='M95'){head=false;continue}if(/^M30|^M00/.test(l))break;if(head)continue;
+    if(m=/^T(\d+)$/.exec(l)){cur=T[+m[1]]||null;continue}
+    if(/^G05|^G81/.test(l)){rout=down=false}if(/^M15/.test(l)){down=true;sx=x;sy=y}if(/^M1[67]/.test(l))down=false;
+    if(!/[XY][-+\d.]/.test(l))continue;
+    const co=s=>{const a=/X([-+]?[\d.]+)/.exec(s),b=/Y([-+]?[\d.]+)/.exec(s);if(a)x=num(a[1]);if(b)y=num(b[1])};
+    if(l.includes('G85')){const[a,b]=l.split('G85');co(a);const p=x,o=y;co(b);put(p,o,x,y);continue}
+    const G=/^G0?([0-3])(?!\d)/.exec(l);if(G&&G[1]==='0'){rout=true;co(l.slice(G[0].length));continue}
+    const px=x,py=y;co(l);if(G&&G[1]!=='0'||rout&&down)put(px,py,x,y);else if(!rout)put(x,y,x,y)}
+  out.plain=plain;return out;
+}
+/* ---------- Pick-and-place tables ---------- */
+/* Rows {r,v,f,d,n,e,s,x,y,a} in mm, Y up. Null when the text is no such table. u is 0 when the unit is not given. */
+function places(sheets,name,text=''){
+  const nm=name.replace(/^.*\//,''),fileSide=/bot|back|\.mnb$/i.test(nm)?'B':/top|front|\.mnt$/i.test(nm)?'T':'',num=s=>{let m=/^\s*([-+]?[\d.,]+(?:e[-+]?\d+)?)\s*(mm|mils?|in(?:ch)?|")?\s*$/i.exec(s??'');if(!m)return null;let v=m[1];if(v.includes(',')&&!v.includes('.'))v=v.replace(',','.');v=+v.replace(/,/g,'');return isFinite(v)?{v,u:m[2]?/^mm/i.test(m[2])?1:/^mil/i.test(m[2])?.0254:25.4:0}:null};
+  const said=/units?(?: used)?\s*[:=]\s*(mm|mil|inch|in\b|metric|imperial)/i.exec(text.slice(0,3000)),unit=s=>/mm|metric/i.test(s)?1:/mil/i.test(s)?.0254:/inch|\bin\b/i.test(s)?25.4:0;
+  const make=(rows,C,H)=>{const out=[];let u=0;for(const r of rows){const g=String(r[C.r]??'').trim(),x=num(r[C.x]),y=num(r[C.y]);if(!g||!x||!y||/\s/.test(g))continue;u=u||x.u;
+      const z=String(r[C.s]??'').trim(),e={};for(const c of C.more||[]){const v=String(r[c]??'').trim();if(v)e[H[c]]=v}
+      out.push({r:g,v:String(r[C.v]??'').trim(),f:String(r[C.f]??'').trim(),d:String(r[C.d]??'').trim(),e,n:partCode(e),s:/^(b|2$|solder)/i.test(z)||/bottom/i.test(z)?'B':/^(t|f|1$|comp)/i.test(z)||/top/i.test(z)?'T':fileSide||'T',x:x.v,y:y.v,a:num(String(r[C.a]??'').replace(/[°\s]|deg.*/gi,''))?.v||0})}
+    return out.length?{rows:out,u:u||unit(H?.[C.x]||'')||(said?unit(said[1]):0),sided:C.s>=0||!!fileSide}:null};
+  for(const rows of sheets)for(let i=0;i<Math.min(rows.length,60);i++){const H=rows[i].map(x=>String(x??'').replace(/^[#\s]+|\s+$/g,'')),h=H.map(x=>x.toLowerCase()),col=(...q)=>{for(const re of q){const k=h.findIndex(x=>re.test(x));if(k>=0)return k}return-1};
+    const C={r:col(/^(designators?|ref\.?|refs|reference|references|ref\.? ?des\.?|reference designators?|part ref)$/,/^(name|component|part|id)$/),x:col(/^(mid|cent(er|re|roid))[-_ .]*x\b/,/^(pos(ition)?|loc(ation)?|smd|part|symbol)?[-_ .]*x([-_ .]*(pos(ition)?|loc(ation)?|coord(inate)?s?))?\s*([([].*|mm|mils?|in(ch)?)?$/,/^ref[-_ .]*x\b/),y:col(/^(mid|cent(er|re|roid))[-_ .]*y\b/,/^(pos(ition)?|loc(ation)?|smd|part|symbol)?[-_ .]*y([-_ .]*(pos(ition)?|loc(ation)?|coord(inate)?s?))?\s*([([].*|mm|mils?|in(ch)?)?$/,/^ref[-_ .]*y\b/),
+      a:col(/^(rot|angle|orient|theta)/),s:col(/^(side|layer|tb|t\/b|board ?side|mount(ing)? ?side|placement ?side)$/),v:col(/^(comment|values?|val|device)$/),f:col(/^(footprint|package|pattern|pcb footprint|footprint ?name|package ?(type|name))$/),d:col(/^desc/)};
+    if(C.r<0||C.x<0||C.y<0)continue;const used=new Set(Object.values(C));C.more=h.map((x,k)=>x&&!used.has(k)&&!/[-_ .]?[xy]\b|^(#|no\.?|smd|pins?|qty)$/.test(x)?k:-1).filter(k=>k>=0);
+    return make(rows.slice(i+1),C,H)}
+  /* Eagle .mnt and .mnb: no heading. Name, X, Y, angle, value, package. */
+  if(/\.mn[tb]$/i.test(nm)){const o=[];for(const r of sheets[0]||[]){const w=r.filter(x=>x!=='');if(w.length>=5&&num(w[1])&&num(w[2]))o.push([w[0],w[1],w[2],w[3],w.length>5?w.slice(4,-1).join(' '):'',w.at(-1)])}return make(o,{r:0,x:1,y:2,a:3,v:4,f:5,s:-1,d:-1})}
+  return null;
+}
+async function readPlaces(buf,name){
+  const b=new Uint8Array(buf);if(b[0]===80&&b[1]===75)return places(await xlsx(buf),name);const t=decode(buf);if(t.includes('\0')||isGerber(t)||isDrill(t))return null;
+  const p=/\.mn[tb]$/i.test(name)?null:places(csv(t),name,t);if(p)return p;
+  /* Columns set out with spaces. Cells with spaces inside are cut where the headings start. */
+  const ls=t.split(/\r?\n/),cut=l=>(l.match(/"[^"]*"|\S+/g)||[]).map(x=>x.replace(/^"|"$/g,''));
+  const k=ls.findIndex(l=>/^\W*(designator|ref|name|component)/i.test(l)&&/x/i.test(l)&&/y/i.test(l));let rows=ls.map(cut);
+  if(k>=0){const hd=ls[k].replace(/^#\s?/,m=>' '.repeat(m.length)),at=[...hd.matchAll(/\S+(?: \S+)*/g)].map(m=>[m.index,m[0]]);if(cut(hd).length===at.length||at.length>4)
+    rows=[at.map(a=>a[1].replace(/"/g,'')),...ls.slice(k+1).map(l=>{const c=cut(l);return c.length===at.length?c:at.map((a,i)=>l.slice(a[0],at[i+1]?.[0]).replace(/"/g,'').trim())})]}
+  return places([rows],name,t);
+}
+/* ---------- Which pads belong to which part, from positions only ---------- */
+const onSide=(e,s)=>e.s==='A'||e.s===s, alike=(a,b)=>Math.abs(a.d[3]-b.d[3])<.02&&Math.abs(a.d[4]-b.d[4])<.02&&Math.abs(a.d[7]-b.d[7])<.02;
+/* Finds the shift between the two sets of files, and an X that was mirrored for the bottom side. Moves the rows. */
+function align(rows,pads){
+  const res={moved:false,hit:0},mids={},sig=e=>e.d[3]+'x'+e.d[4]+'h'+e.d[7];
+  for(const s of'TB'){const g=spots(4),m=mids[s]=spots(.25);m.all=[];const l=pads.filter(e=>onSide(e,s));for(const e of l)g.add(e);
+    for(const e of l){const o={x:e.x,y:e.y,z:sig(e)};m.add(o);m.all.push(o);for(const o of g.near(e.x,e.y,8).filter(o=>o!==e&&alike(o,e)).sort((a,b)=>Math.hypot(a.x-e.x,a.y-e.y)-Math.hypot(b.x-e.x,b.y-e.y)).slice(0,6)){const c={x:(o.x+e.x)/2,y:(o.y+e.y)/2,z:sig(e)+'/'+Math.round(Math.hypot(o.x-e.x,o.y-e.y)*20)};if(!m.near(c.x,c.y,.004).some(q=>q.z===c.z)){m.add(c);m.all.push(c)}}}}
+  /* A part counts as hit when pads of the size and spacing seen at most parts with its footprint lie around it. */
+  const rate=(l,s,f)=>{const g=new Map();for(const r of l){const p=f(r),k=r.f||r.r;let m=g.get(k);if(!m)g.set(k,m=new Map());for(const z of new Set(mids[s].near(p.x,p.y,.06).map(q=>q.z)))m.set(z,(m.get(z)||0)+1)}
+    let n=0;for(const m of g.values())n+=Math.max(0,...m.values());return n/(l.length||1)};
+  /* Repeated channels fit at several shifts, so count both the parts that hit pads and the pads that get a part. */
+  const cover=(l,s,f)=>{const g=spots(3);for(const r of l)g.add(f(r));const q=pads.filter((e,i)=>e.s===s&&i%Math.ceil(pads.length/400)===0);return q.length?q.filter(e=>g.near(e.x,e.y,3).length).length/q.length:0};
+  const vote=(l,s,f,dy)=>{const n=new Map(),use=l.filter((_,i)=>i%Math.ceil(l.length/50)===0),cell=v=>Math.round(v*5);
+    for(const r of use){const p=f(r),own=new Set();for(const m of mids[s].all){const k=cell(m.x-p.x)*1e5+cell(m.y-p.y);if(!own.has(k)){own.add(k);n.set(k,(n.get(k)||0)+1)}}}
+    let out=null,top=0;for(const[k,c]of[...n].filter(([k])=>dy==null||Math.abs((k-Math.round(k/1e5)*1e5)/5-dy)<.25).sort((a,b)=>b[1]-a[1]).slice(0,24)){if(c<3)break;const kx=Math.round(k/1e5);let at=[kx/5,(k-kx*1e5)/5];
+      for(const tol of[.25,.08]){const D=[[],[]];for(const r of use){const p=f(r);for(const m of mids[s].near(p.x+at[0],p.y+at[1],tol)){D[0].push(m.x-p.x);D[1].push(m.y-p.y)}}if(D[0].length)at=D.map(d=>d.sort((a,b)=>a-b)[d.length>>1])}
+      const g=r=>{const p=f(r);return{x:p.x+at[0],y:p.y+at[1]}},v=rate(l,s,g)+cover(l,s,g);if(v>top){top=v;out=at}}
+    return out};
+  /* No unit given: take the one that makes the parts spread as wide as the pads. */
+  if(rows[0].free&&rows.length>2){const s=rows.filter(r=>r.s==='B').length*2>rows.length?'B':'T',ext=l=>Math.max(...['x','y'].map(k=>{const v=l.map(o=>o[k]);return Math.max(...v)-Math.min(...v)})),a=ext(rows.filter(r=>r.s===s)),b=ext(pads.filter(e=>onSide(e,s))),off=k=>Math.abs(Math.log(a*k/b));
+    if(a>0&&b>0){const k=(rows[0].free==='mil'?[1,1/.0254]:[1,25.4,.0254]).sort((x,y)=>off(x)-off(y))[0];for(const r of rows){r.x*=k;r.y*=k}}}
+  /* Both sides normally share one shift. A bottom side with X mirrored, or a shift of its own, must fit clearly better. */
+  const by={T:rows.filter(r=>r.s==='T'),B:rows.filter(r=>r.s==='B')},n=rows.length,same=r=>({x:r.x,y:r.y}),neg=r=>({x:-r.x,y:r.y}),add=(f,o)=>o&&(r=>{const p=f(r);return{x:p.x+o[0],y:p.y+o[1]}});
+  const fit=(s,f)=>by[s].length?(rate(by[s],s,f)+cover(by[s],s,f)*.5)*by[s].length/n:0,start=rate(by.T,'T',same)*by.T.length/n+rate(by.B,'B',same)*by.B.length/n;
+  let best={v:fit('T',same)+fit('B',same)+.15,T:same,B:same};
+  if(start<.8){const vm=vote(by.B,'B',neg),vt=vote(by.T,'T',same),o={T:add(same,vt),B:add(same,vote(by.B,'B',same)),M:add(neg,vm),Y:vm&&add(same,vote(by.T,'T',same,vm[1]))},level=(F,G)=>G!==o.M||F===o.Y||Math.abs(F({x:0,y:0}).y-vm[1])<.3?.05:.2;
+    for(const F of[same,o.T,o.B,o.Y])if(F){const a=fit('T',F);for(const[G,less]of[[F,0],[by.B.length&&(r=>F(neg(r))),.02],[o.M,o.M?level(F,o.M):0],[o.B,.15],[same,.15]])if(G){const v=a+fit('B',G)-less;if(v>best.v)best={v,T:F,B:G}}}}
+  if(best.T!==same||best.B!==same){res.moved=true;for(const s of'TB')for(const r of by[s]){const p=best[s](r);r.x=p.x;r.y=p.y}}
+  res.hit=rate(by.T,'T',same)*by.T.length/n+rate(by.B,'B',same)*by.B.length/n;return res;
+}
+/* How many pads a package has, when its name says so. */
+function pinsOf(p){const f=p.f.toUpperCase();let m;
+  if(m=/(?:^|[^\d])(\d{1,2})X(\d{1,2})(?:[^\d.]|$)/.exec(f))if(/HEAD|CONN|PIN|SOCK|JST|HDR/.test(f))return[m[1]*m[2],2];
+  if(m=/(?:SO|QF|SON|DFN|DIP|BGA|LCC)[A-Z]*\d+P\d+X\d+.*-(\d+)[A-Z]*$/.exec(f))return[+m[1],m[1]>7&&/QF|SON|DFN|-\d+V/.test(f)?1:0];
+  if(m=/(?:SOIC|SOP|SO|DIP|PDIP|SOIJ|MSOP|SOT-?23|SOT-?363|SC-?70|TO-?220|TO-?92|QFN|DFN|SON|QFP|LCC|BGA)[A-Z]*[-_]?(\d{1,3})(?=[^\d.X]|$)/.exec(f)){const n=+m[1];if(n>=3&&n<400&&!/SOT-?23$/.test(f)&&!/^(223|323|363|143|89)$/.test(m[1])&&n!==23)return[n,n>7?1:0]}
+  if(m=/SOT-?23-(\d)(?!\d)/.exec(f))return[+m[1],0];
+  if(/SOT-?23(?!-?[568])|SOT-?323/.test(f))return[3,0];
+  if(/^(R|C|L|FB)\d/i.test(p.r)&&!/ARRAY|NETWORK|\dX(0?201|0?402|0?603|0?805|1206)|SOT|SIP|DIP|COMMON|CMC|TRANSF/.test(f)||/LED_D\d|LED-TH|(^|[^A-Z])DO-?\d/.test(f))return[2,0];
+  if(/(^|[^\d])(01005|0201|0402|0603|0805|1206|1210|1812|2010|2512)([^\d]|$)|_(1005|1608|2012|3216)METRIC|^SM[ABC]([^A-Z]|$)|DO-?214|SOD-?\d|MELF/.test(f)&&!/ARRAY|X\d|LED.?RGB/.test(f))return[2,0];return[0,0]}
+function match(ps,pads){
+  const near=spots(5);for(const e of pads)near.add(e);
+  const cand=ps.map(p=>{const[pins,slack]=pinsOf(p),lim=pins===2?14:pins&&pins<9?16:45,l=near.near(p.x,p.y,lim).filter(e=>onSide(e,p.s)),c=Math.cos(rad(p.a)),s=Math.sin(rad(p.a));
+    return{p,pins,slack,l:l.map(e=>{const x=e.x-p.x,y=e.y-p.y;return{e,x,y,u:x*c-y*s,v:x*s+y*c,r:Math.hypot(x,y),k:0}})}});
+  /* A pad with an equal pad opposite the centre is likely; a mirrored one along an axis less so. */
+  for(const c of cand){const at=spots(.5);for(const q of c.l)at.add({x:q.x,y:q.y,q});const has=(q,x,y)=>at.near(x,y,.06).map(o=>o.q).find(o=>alike(o.e,q.e));
+    for(const q of c.l){q.o=has(q,-q.x,-q.y);const co=Math.cos(rad(c.p.a)),s=Math.sin(rad(c.p.a)),b=(u,v)=>[u*co+v*s,-u*s+v*co];q.m=has(q,...b(-q.u,q.v))||has(q,...b(q.u,-q.v))}}
+  /* Parts with the same footprint name have the same pads around them. */
+  const kin=new Map();for(const c of cand)if(c.p.f){const k=c.p.s+c.p.f;(kin.get(k)||kin.set(k,[]).get(k)).push(c)}
+  for(const g of kin.values())if(g.length>1){const maps=g.map(c=>{const s=spots(.5);for(const q of c.l)s.add({x:q.u,y:q.v,q});return s});
+    for(const c of g)for(const q of c.l){let n=0;for(let i=0;i<g.length;i++)if(g[i]===c||maps[i].near(q.u,q.v,.06).some(o=>alike(o.q.e,q.e)))n++;q.k=n/g.length>=.95?Math.min(4,g.length):n/g.length<.6?-1:0}}
+  const own=new Map(),w=q=>{const free=o=>o&&(!own.has(o.e)||own.get(o.e)===q.c),b=q.r<.05?1:free(q.o)?1:free(q.m)?1.5:5;return q.k>1?Math.min(b,1.6)*.7:q.k<0?b*3:b};
+  for(const c of cand)for(const q of c.l)q.c=c;
+  for(let turn=0;turn<5;turn++){const best=new Map();
+    for(const c of cand){let l=c.l.map(q=>({q,v:(q.r+.15)*w(q)}));if(c.pins){l.sort((a,b)=>a.v-b.v);l=l.slice(0,c.pins+c.slack)}
+      for(const{q,v}of l){if(w(q)>4&&q.r>(c.pins===2?4:12))continue;const o=best.get(q.e);if(!o||v<o.v)best.set(q.e,{v,c})}}
+    own.clear();for(const[e,b]of best)own.set(e,b.c)}
+  /* Pads left over join the row of equal pads next to them. */
+  const count=new Map(),pitch=(e,c)=>Math.min(...near.near(e.x,e.y,5.2).filter(o=>o!==e&&own.get(o)===c&&alike(o,e)).map(o=>Math.hypot(o.x-e.x,o.y-e.y)));for(const c of own.values())count.set(c,(count.get(c)||0)+1);
+  for(let more=true;more;){more=false;for(const e of pads)if(!own.has(e)){const o=near.near(e.x,e.y,5.2).filter(o=>own.has(o)&&o.s===e.s&&alike(o,e)).sort((a,b)=>Math.hypot(a.x-e.x,a.y-e.y)-Math.hypot(b.x-e.x,b.y-e.y))[0],c=o&&own.get(o);
+    if(c&&c.pins!==2&&(!c.pins||count.get(c)<c.pins)&&count.get(c)>1&&Math.hypot(o.x-e.x,o.y-e.y)<1.1*pitch(o,c)){own.set(e,c);count.set(c,count.get(c)+1);more=true}}}
+  for(const[e,c]of own){e.own=c.p;c.p.pads.push(e.d)}
+}
+
+/* ---------- Gerber set to board ---------- */
+const spots=(size=1)=>{const m=new Map(),k=(x,y)=>Math.round(x/size)+','+Math.round(y/size);return{add(e){const q=k(e.x,e.y);(m.get(q)||m.set(q,[]).get(q)).push(e)},near(x,y,r=.03){const o=[],n=Math.ceil(r/size),a=Math.round(x/size),b=Math.round(y/size);for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const e of m.get((a+i)+','+(b+j))||[])if(Math.hypot(e.x-x,e.y-y)<=r)o.push(e);return o}}};
+/* Turns a flash into a pad with Y down. */
+function flashPad(o,side,net){
+  const c=Math.cos(rad(o.lr)),s=Math.sin(rad(o.lr)),mx=/X/.test(o.lm)?-1:1,my=/Y/.test(o.lm)?-1:1,to=(x,y)=>{x*=mx*o.ls;y*=my*o.ls;return[o.x+x*c-y*s,-(o.y+x*s+y*c)]};
+  if(o.k==='p')return shapePad(o.g.map(g=>{const r=[];for(let i=0;i<g.length;i+=2)r.push(...to(g[i],g[i+1]));return r}),side,0,0,net);
+  const[x,y]=to(o.dx,o.dy);let r=-((o.r||0)*mx*my+o.lr);r=((r%180)+180)%180;return[o.k,r3(x),r3(y),r3(o.w*o.ls),r3(o.h*o.ls),r3(r),side,0,r3(o.q||0),0,net];
+}
+/* Files are {name,text}; list holds the tables from readPlaces. */
+function gerberBoard(files,list,name){
+  const L={cT:[],cB:[],mT:[],mB:[],sT:[],sB:[],e:[]},holes=[],raw=[],comps=[];let edges=[];
+  for(const f of files){if(isGerber(f.text)){const k=layerOf(f.name,f.text);if(!k)continue;const g=gerber(f.text);
+      if(k[0]==='d'){for(const o of g.f)if(o.w)holes.push({x:o.x,y:o.y,d:o.w,l:0,r:0,q:k[1],via:/ViaDrill/.test(o.fn)});for(const l of g.l)holes.push({x:(l.pts[0]+l.pts.at(-2))/2,y:(l.pts[1]+l.pts.at(-1))/2,d:l.w,l:Math.hypot(l.pts[0]-l.pts.at(-2),l.pts[1]-l.pts.at(-1)),r:Math.atan2(l.pts.at(-1)-l.pts[1],l.pts.at(-2)-l.pts[0])*180/Math.PI,q:k[1],via:false})}
+      else if(k[0]==='p')for(const o of g.f){if(o.c&&/ComponentMain/.test(o.fn))comps.push({r:o.c,v:o.extra?.CVal||'',f:o.extra?.CFtp||'',d:'',n:'',e:o.extra?.CMPN?{MPN:o.extra.CMPN}:{},s:k[1],x:o.x,y:o.y,a:+o.extra?.CRot||0})}
+      else if(k[0]==='e')edges.push({n:f.name,g});else L[k[0]+k[1]].push(g)}
+    else if(isDrill(f.text))raw.push(f)}
+  if(!L.cT.length&&!L.cB.length)throw Error('No top or bottom copper layer was found in these Gerber files.');
+  const T=netTable(),tracks=[],vias=[],zones=[],silk=[],free=[],pads=[],flat=g=>g.map((v,i)=>r3(i%2?-v:v)),all=k=>L[k].flatMap(g=>g.f);
+  /* Drills: when a file has no decimal points and its own rule does not hit the pads, try the other usual ones. */
+  const hit=spots();for(const o of[...all('cT'),...all('cB')])hit.add(o);
+  for(const f of raw){let h=drill(f.text,f.name);if(h.plain){const rate=h=>{const s=h.filter((_,i)=>i%Math.ceil(h.length/200)===0);return s.filter(o=>hit.near(o.x,o.y,.06).length).length/(s.length||1)};let best=rate(h);
+      if(best<.5&&h.length>1)for(const u of[25.4,1])for(const[a,b]of[[2,4],[3,3],[4,2],[2,5],[3,4],[4,4],[3,5],[2,3]])for(const lz of[false,true]){const t=drill(f.text,f.name,{u,a,b,lz}),r=rate(t);if(r>best+.1){best=r;h=t}}}
+    holes.push(...h)}
+  /* Mask openings show which copper is a pad: flashes, areas, or one short stroke for an oval. */
+  const box=g=>{const q=g.flat(),X=q.filter((_,i)=>!(i%2)),Y=q.filter((_,i)=>i%2),a=Math.min(...X),b=Math.max(...X),c=Math.min(...Y),d=Math.max(...Y);return{x:(a+b)/2,y:(c+d)/2,w:b-a,h:d-c}};
+  const oval=l=>l.pts.length===4?{k:'o',x:(l.pts[0]+l.pts[2])/2,y:(l.pts[1]+l.pts[3])/2,dx:0,dy:0,w:Math.hypot(l.pts[2]-l.pts[0],l.pts[3]-l.pts[1])+l.w,h:l.w,r:Math.atan2(l.pts[3]-l.pts[1],l.pts[2]-l.pts[0])*180/Math.PI,lr:0,lm:'N',ls:1,n:l.n,c:l.c,p:l.p,fn:l.fn}:null;
+  const masked=L.mT.length+L.mB.length>0,used=new Set();
+  for(const s of'TB'){
+    const open=spots(),mk='m'+s;for(const g of L[mk]){for(const o of g.f)open.add({x:o.x,y:o.y,t:'f'});for(const l of g.l){const o=oval(l);if(o&&o.w<15)open.add({x:o.x,y:o.y,w:o.w,t:'l'})}for(const r of g.r)for(const q of r.g){const b=box([q]);if(b.w<20&&b.h<20)open.add({...b,t:'r'})}}
+    const wide=L[mk].flatMap(g=>g.r.flatMap(r=>r.g)),inside=(x,y)=>wide.some(g=>{let c=false;for(let i=0,n=g.length;i<n;i+=2){const j=(i+2)%n;if((g[i+1]>y)!==(g[j+1]>y)&&x<(g[j]-g[i])*(y-g[i+1])/(g[j+1]-g[i+1])+g[i])c=!c}return c});
+    for(const g of L['c'+s]){
+      const seen=spots();
+      for(const o of g.f){const bare=/^(SMDPad|ComponentPad|ConnectorPad|BGAPad|HeatsinkPad|TestPad|FiducialPad|CastellatedPad)/.test(o.fn),mask=!!o.c||bare||(L[mk].length?open.near(o.x,o.y).length>0||wide.length&&inside(o.x,o.y):!masked);
+        const d=flashPad(o,s,T.id(o.n));if(!d)continue;const twin=seen.near(o.x,o.y,.005)[0];if(twin){if(!twin.c&&(o.c||o.w>twin.w))Object.assign(twin,{d,c:o.c||twin.c,p:o.p,w:o.w,mask:mask||twin.mask,fn:o.fn});continue}
+        const e={x:o.x,y:o.y,w:o.w,d,s,c:o.c,p:o.p,fn:o.fn,mask};seen.add(e);pads.push(e)}
+      if(masked)for(const l of g.l){const o=l.sq?null:oval(l);if(!o||o.w>15||!open.near(o.x,o.y).some(m=>m.t==='f'||m.t==='l'&&Math.abs(m.w-o.w)<.6)||seen.near(o.x,o.y).length)continue;used.add(l);const e={x:o.x,y:o.y,w:o.w,d:flashPad(o,s,T.id(o.n)),s,c:o.c,p:o.p,fn:o.fn,mask:true};seen.add(e);pads.push(e)}
+      if(masked)for(const r of g.r){if(r.g.length!==1)continue;const b=box(r.g);if(b.w>20||b.h>20||!open.near(b.x,b.y,.06).some(m=>m.t==='r'?Math.abs(m.w-b.w)<.6&&Math.abs(m.h-b.h)<.6:b.w<6&&b.h<6)||seen.near(b.x,b.y).length)continue;const d=shapePad([flat(r.g[0])],s,0,0,T.id(r.n));if(!d)continue;used.add(r);const e={x:b.x,y:b.y,w:b.w,d,s,c:r.c,p:r.p,fn:r.fn,mask:true};seen.add(e);pads.push(e)}
+      for(const l of g.l)if(!used.has(l))tracks.push([s,r3(l.w),T.id(l.n),...flat(l.pts)]);
+      for(const r of g.r)if(!used.has(r))zones.push([s,T.id(r.n),...r.g.map(q=>flat([...q,q[0],q[1]]))])}
+    for(const g of L['s'+s]){for(const l of g.l)silk.push({c:l.c,k:[s,r3(l.w),...flat(l.pts)]});for(const r of g.r)for(const q of r.g)silk.push({c:r.c,k:[s,0,...flat(q)]});for(const o of g.f)if(o.w<3)silk.push({c:o.c,k:o.k==='o'?[s,r3(o.w),r3(o.x),r3(-o.y),r3(o.x),r3(-o.y)]:[s,0,...(o.k==='p'?flashPad(o,s,-1)?.[11][0]||[]:(d=>{const c=Math.cos(rad(d[5])),q=Math.sin(rad(d[5])),w=d[3]/2,h=d[4]/2;return[[-w,-h],[w,-h],[w,h],[-w,h]].flatMap(([a,b])=>[r3(d[1]+a*c-b*q),r3(d[2]+a*q+b*c)])})(flashPad(o,s,-1)))]})}
+  }
+  /* Join each hole with its copper on both sides. */
+  const grid=spots();for(const p of pads)grid.add(p);const gone=new Set(),bare=[],through=[];
+  const ring=(h,p)=>{const o=p.filter(e=>!gone.has(e)),t=o.find(e=>e.s==='T')||o[0],b=o.find(e=>e!==t&&e.s!==t.s);for(const e of[t,b])if(e)gone.add(e);t.d[6]='A';t.d[7]=r3(h.d);t.s='A';t.mask=t.mask||!!b?.mask;t.c=t.c||b?.c||'';t.p=t.p||b?.p||'';if(t.d[10]<0&&b)t.d[10]=b.d[10];t.via=/ViaPad/.test(t.fn)||h.via||!t.c&&!t.mask;t.small=t.d[0]==='o'&&Math.abs(t.d[3]-t.d[4])<.01&&h.d<=.5;t.h=h.d;through.push(t)};
+  for(const h of holes){const p=grid.near(h.x,h.y,.03).filter(e=>!gone.has(e));if(h.q!==0&&p.length)ring(h,p);else if(h.q===0&&p.some(e=>e.d[3]>h.d+.1&&e.d[4]>h.d+.1))ring(h,p);else{for(const e of p)gone.add(e);if(!grid.near(h.x,h.y,.03).some(e=>e.s==='A'))bare.push(h)}}
+  for(const h of bare){const x=h.x,y=-h.y,p=pads.filter(e=>!gone.has(e)&&Math.abs(e.d[1]-x)<=e.d[3]&&Math.abs(e.d[2]-y)<=e.d[4]&&(()=>{const c=Math.cos(rad(e.d[5])),s=Math.sin(rad(e.d[5])),u=x-e.d[1],v=y-e.d[2];return Math.abs(u*c+v*s)<e.d[3]/2&&Math.abs(v*c-u*s)<e.d[4]/2})());
+    if(h.q!==0&&h.d>.5&&p.some(e=>e.s==='T')&&p.some(e=>e.s==='B')&&!through.some(t=>p[0].c&&t===p[0]))ring(h,p);else if(h.d<=.5&&h.q!==0)vias.push([r3(x),r3(y),r3(h.d+.2),r3(h.d),p[0]?p[0].d[10]:-1]);else free.push(['o',r3(x),r3(y),r3(h.d+(h.l||0)),r3(h.d),r3(((-h.r%180)+180)%180),'A',r3(h.d),0,0,-1])}
+  /* Without drill files, the same round pad on both sides is a through-hole pad. */
+  if(!holes.length)for(const e of pads)if(e.s==='T'&&!gone.has(e)){const b=grid.near(e.x,e.y).find(o=>o.s==='B'&&!gone.has(o)&&Math.abs(o.w-e.w)<.01);if(b&&e.d[0]==='o'){gone.add(b);gone.add(e);e.s=e.d[6]='A';e.via=!e.c&&(!e.mask||/ViaPad/.test(e.fn));e.small=e.w<.9;through.push(e)}}
+  const real=[];for(const e of[...through,...pads.filter(e=>!gone.has(e))]){if(e.via&&!e.c)vias.push([e.d[1],e.d[2],e.d[3],e.d[7],e.d[10]]);else if(!e.mask&&!e.c)tracks.push([e.s,Math.min(e.d[3],e.d[4]),e.d[10],e.d[1],e.d[2],e.d[1],e.d[2]]);else{e.y=-e.y;real.push(e)}}
+  /* Placement rows; the longest list first, others only add parts it lacks. */
+  const rows=[],have=new Set(),tab=[...list].sort((a,b)=>b.rows.length-a.rows.length);if(comps.length)tab.unshift({rows:comps,u:1});
+  for(const t of tab){const k=t.u||(Math.max(...t.rows.map(r=>Math.max(Math.abs(r.x),Math.abs(r.y))))>1000?.0254:1),mine=new Set();for(const r of t.rows)if(!have.has(r.r+(t.sided?'':'?'))&&!have.has(r.r)){mine.add(r.r);rows.push({...r,x:r.x*k,y:-r.y*k,free:t.u?'':k<1?'mil':'mm'})}for(const r of mine)have.add(r)}
+  const parts=[],byRef=new Map(),part=(r,s)=>{const p={r:r.r,v:r.v||'',f:r.f||'',d:r.d||'',n:r.n||'',e:r.e||{},s,x:r3(r.x),y:r3(r.y),a:((r.a%360)+360)%360||0,pads:[],silk:[]};parts.push(p);return p};
+  const named=real.some(e=>e.c),mid=l=>{const X=l.map(e=>e.d[1]),Y=l.map(e=>e.d[2]);return[(Math.min(...X)+Math.max(...X))/2,(Math.min(...Y)+Math.max(...Y))/2]};
+  if(named){const g=new Map();for(const e of real)if(e.c)(g.get(e.c)||g.set(e.c,[]).get(e.c)).push(e);const row=new Map(rows.map(r=>[r.r,r])),sk=new Map();
+    for(const k of silk)if(k.c)sk.set(k.c,(sk.get(k.c)||'')+k.k[0]);
+    for(const[r,l]of g){const w=row.get(r),n=s=>l.filter(e=>e.s===s).length,z=sk.get(r)||'',s=w?w.s:n('B')!==n('T')?n('B')>n('T')?'B':'T':z.split('B').length>z.split('T').length?'B':'T',c=mid(l),p=part(w?{...w,...(tab.length&&tab[0].u&&Math.hypot(w.x-c[0],w.y-c[1])<60?{}:{x:c[0],y:c[1]})}:{r,x:c[0],y:c[1],a:0},s);
+      for(const e of l){e.d[9]=/^(1|A1)$/.test(e.p)?1:0;p.pads.push(e.d);e.own=p}byRef.set(r,p)}}
+  for(const k of silk){const p=byRef.get(k.c);if(p)p.silk.push(k.k);else k.b=1}
+  const left=rows.filter(r=>!byRef.has(r.r)),spare=real.filter(e=>!e.own&&!e.via&&!e.small),note={rows:rows.length,named};
+  if(left.length){if(!named||!byRef.size)note.shift=align(left,spare);
+    const ps=left.map(r=>part(r,r.s));match(ps,spare);for(const p of ps)if(!p.pads.length)p.bb=[p.x-.5,p.y-.5,p.x+.5,p.y-.5,p.x+.5,p.y+.5,p.x-.5,p.y+.5]}
+  for(const e of real)if(!e.own){if(e.small||e.via)vias.push([e.d[1],e.d[2],e.d[3],e.d[7],e.d[10]]);else free.push(e.d)}
+  if(!parts.length){const x=Error('These Gerber files do not say where the parts are. Now open the pick-and-place file of the same board.');x.need='places';throw x}
+  /* A keep-out or outline layer wins over a first mechanical layer, which can hold drawings. */
+  const line=e=>e.g.l.length+e.g.r.length;edges=edges.filter(line);const best=edges.filter(e=>!/\.gm1?$/i.test(e.n)||/edge|outline|profile/i.test(e.n));if(best.length)edges=best.slice(0,1);else edges=edges.slice(0,1);
+  const segs=edges.flatMap(e=>[...e.g.l.map(l=>flat(l.pts)),...e.g.r.flatMap(r=>r.g.map(q=>flat([...q,q[0],q[1]])))]);
+  const b=finish({name,kind:'Gerber',outline:chain(segs),parts,silk:silk.filter(k=>k.b).map(k=>k.k),txt:[],free,nets:T.nets,tracks,vias,zones});b.note=note;return b;
+}
+/* ---------- Finding a Gerber set among many files ---------- */
+/* The files inside a zip, as File objects with their path. */
+async function zipFiles(f){
+  const z=await unzip(await f.arrayBuffer()),out=[],top=f.name.replace(/\.zip$/i,'')+'/';
+  for(const k of Object.keys(z).slice(0,2000)){if(/\/$|(^|\/)(__MACOSX|\.)/.test(k))continue;try{const x=new File([await z[k](true)],k.replace(/^.*[/\\]/,''),{lastModified:f.lastModified});x.path=top+k.replace(/\\/g,'/');out.push(x)}catch{}}
+  return out;
+}
+const LAYER=/\.(g[a-z]{2}|g[a-z]?\d+|gbr|ger|gerber|art|pho|cmp|sol|plc|pls|stc|sts|oln|drl|drd|xln|exc|ncd?|tap)$/i, TABLE=/\.(xlsx|csv|tsv|txt|pos|mnt|mnb|rpt|xy|xyrs)$/i;
+/* Groups Gerber and drill files by folder and gives each group the placement tables closest to it. */
+async function gerberSets(files){
+  const at=f=>(f.path||f.webkitRelativePath||f.name).replace(/[^/]*$/,''),near=(a,b)=>{const p=a.split('/'),q=b.split('/');let n=0;while(n<p.length-1&&p[n]===q[n])n++;return n},g=new Map(),drills=[],tabs=[];
+  for(const f of files.slice(0,3000)){if(f.size>6e7||!LAYER.test(f.name)&&!TABLE.test(f.name))continue;
+    try{const buf=await f.arrayBuffer(),t=/\.xlsx$/i.test(f.name)?'':decode(buf);
+      if(isGerber(t)){const k=layerOf(f.name,t);if(!k)continue;const d=at(f);(g.get(d)||g.set(d,[]).get(d)).push({name:f.name,text:t,k:k[0],f})}
+      else if(isDrill(t))drills.push({name:f.name,text:t,d:at(f)});
+      else if(TABLE.test(f.name)){const p=await readPlaces(buf,f.name);if(p)tabs.push({...p,name:f.name,d:at(f)})}}catch(x){console.warn(f.name,x)}}
+  const closest=(l,d)=>{const m=Math.max(...l.map(x=>near(x.d,d)));return l.filter(x=>near(x.d,d)===m)},sets=[];
+  /* Drills or placement layers may sit in a folder of their own. */
+  const copper=[...g].filter(([,l])=>l.some(x=>x.k==='c')),rest=[...g].filter(([,l])=>!l.some(x=>x.k==='c')).flatMap(([d,l])=>l.map(x=>({...x,d})));
+  for(const[d,l]of copper){let n=l[0].name.replace(/\.[^.]*$/,'');for(const x of l)while(!x.name.startsWith(n))n=n.slice(0,-1);n=n.replace(/[-_. ]+(f|b)?$/i,'');if(n.length<3||/^gerber$/i.test(n))n=d.split('/').filter(Boolean).pop()||'Gerber board';
+    sets.push({name:n,set:[...l,...(drills.length?closest(drills,d):[]),...(rest.length?closest(rest,d):[])],tabs:tabs.length?closest(tabs,d):[],lastModified:Math.max(...l.map(x=>x.f.lastModified))})}
+  return{sets,tabs};
+}
+
 /* ---------- BOM: .xlsx or .csv ---------- */
 async function unzip(buf){
-  const d=new DataView(buf);let e=buf.byteLength-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('This Excel file could not be read. Save it as .xlsx or .csv.');
+  const d=new DataView(buf);let e=buf.byteLength-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('This file could not be unpacked. It may be damaged. Excel files must be .xlsx or .csv.');
   const f={};let o=d.getUint32(e+16,true);
   for(let n=d.getUint16(e+10,true);n--;){const m=d.getUint16(o+10,true),z=d.getUint32(o+20,true),l=d.getUint16(o+28,true),x=d.getUint16(o+30,true),c=d.getUint16(o+32,true),h=d.getUint32(o+42,true),nm=new TextDecoder().decode(new Uint8Array(buf,o+46,l));
-    f[nm]=async()=>{const s=h+30+d.getUint16(h+26,true)+d.getUint16(h+28,true),raw=new Uint8Array(buf,s,z);return new TextDecoder().decode(m?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():raw)};o+=46+l+x+c}
+    f[nm]=async bytes=>{const s=h+30+d.getUint16(h+26,true)+d.getUint16(h+28,true),raw=new Uint8Array(buf,s,z);const b=m?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer():raw;return bytes?b:new TextDecoder().decode(b)};o+=46+l+x+c}
   return f;
 }
 const ent=s=>s.replace(/<[^>]+>/g,'').replace(/&#x([0-9a-f]+);/gi,(_,h)=>String.fromCodePoint(parseInt(h,16))).replace(/&#(\d+);/g,(_,h)=>String.fromCodePoint(+h)).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
@@ -638,7 +942,8 @@ function bom(sheets){
     if(out.length)return out}
   throw Error('No Designator or Reference column was found in this BOM.');
 }
-function decode(buf){const b=new Uint8Array(buf);return new TextDecoder(b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'utf-8').decode(buf)}
+function decode(buf){const b=new Uint8Array(buf);const k=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'';if(k)return new TextDecoder(k).decode(buf);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{return new TextDecoder('windows-1252').decode(buf)}}
 async function readBom(buf){const b=new Uint8Array(buf);return bom(b[0]===80&&b[1]===75?await xlsx(buf):csv(decode(buf)))}
 async function readPcb(buf,name){const b=new Uint8Array(buf);
   if(b[0]===80&&b[1]===75){const z=await unzip(buf),k=Object.keys(z).find(k=>/\.brd$/i.test(k));if(!k)throw Error('No board was found in this file.');return eagle(await z[k](),name)}
@@ -650,7 +955,7 @@ async function readPcb(buf,name){const b=new Uint8Array(buf);
     if(d.pcbdata)return ibom(d,name);const e=findEasy(d);if(e)return easyeda(e,name);throw Error('No board was found in this JSON file. EasyEDA Pro files are not supported.')}
   if(/\.brd$/i.test(name))throw Error('This .brd file is not in a readable format. Eagle: save it with Eagle 6 or newer. Allegro: export it to iBOM JSON first.');
   throw Error('Not a board file this page knows. See About for the list.')}
-return{readPcb,readBom,natural,isBoardJson};
+return{readPcb,gerberBoard,gerberSets,zipFiles,readPlaces,isGerber,isDrill,decode,LAYER,readBom,natural,isBoardJson};
 })();
 if(typeof module!=='undefined')module.exports=PlaceMap;
 </script>
@@ -1003,17 +1308,36 @@ async function open(f){
   if(!f)return;
   if(/\.json$/i.test(f.name)&&!PlaceMap.isBoardJson(await f.text())){if(!B)return say('Open the board first, then load the ticks.');try{loadTicks(await f.text())}catch(x){say(x.message)}return}
   proj=null;selects();const isBom=/\.(xlsx|csv|tsv|txt|xls)$/i.test(f.name);
-  if(isBom&&!B)return say('Open a PCB file first, then add the BOM.');
+  if(isBom||PLACES.test(f.name)){const t=pend||!B||!isBom?await PlaceMap.readPlaces(await f.arrayBuffer(),f.name).catch(()=>null):null;
+    if(t){if(pend){pend.tabs=[...pend.tabs.filter(x=>x.name!==f.name),{...t,name:f.name}];return useSet(pend,B&&B.kind==='Gerber'&&B.name===pend.name?bom:null)}
+      held.push({...t,name:f.name});return say('Pick-and-place file read. Now open the Gerber files of the same board, or their zip.')}
+    if(!isBom)return say('No placement table was found in '+f.name+'.')}
+  if(isBom&&!B)return say(pend?'This file has no X and Y columns. Open the pick-and-place file of this board first, then the BOM.':'Open a PCB file first, then add the BOM.');
   if(!isBom)$('board').textContent='Reading '+f.name+'…';
   await new Promise(r=>setTimeout(r,30));
   try{const buf=await f.arrayBuffer();
     if(isBom){const rows=await PlaceMap.readBom(buf),have=new Set(B.parts.map(p=>p.r.toLowerCase())),all=rows.flatMap(r=>r.refs),miss=all.filter(r=>!have.has(r.toLowerCase()));
       if(miss.length===all.length)throw Error('None of the parts in this BOM are on this board.');
       $('onlyBom').checked=true;load(B,rows,true);say(miss.length?miss.length+' BOM parts are not on this board: '+miss.slice(0,8).join(', ')+(miss.length>8?'…':''):'BOM added. All '+all.length+' parts were found on the board.')}
-    else{const b=await PlaceMap.readPcb(buf,f.name);$('q').value='';load(b,null,true);say(b.parts.length+' parts found. '+(b.guess?'No board edge was found, so the outline is a guess.':'Add a BOM to show only the parts you place.'))}
+    else{const b=await PlaceMap.readPcb(buf,f.name);pend=null;held=[];$('q').value='';load(b,null,true);say(b.parts.length+' parts found. '+(b.guess?'No board edge was found, so the outline is a guess.':'Add a BOM to show only the parts you place.'))}
   }catch(x){console.error(x);if(B)$('board').textContent=B.name+', '+B.parts.length+' parts'+(bom?', BOM added':'');say(x instanceof RangeError||x instanceof TypeError?'This file could not be read. It may be damaged or a format this page does not know.':x.message)}
 }
 
+/* ---------- Gerber files. pend keeps the set, so a placement file can still be added; held keeps placement files that came first. ---------- */
+let pend=null,held=[],opened=false;const PLACES=/\.(pos|mnt|mnb)$/i;
+async function openAll(l){
+  opened=true;
+  if(l.some(f=>/\.zip$/i.test(f.name)||PlaceMap.LAYER.test(f.name)))return openFolder(l);
+  for(const f of l.sort((a,b)=>/\.(xlsx|csv|tsv|txt)$/i.test(a.name)-/\.(xlsx|csv|tsv|txt)$/i.test(b.name)))await open(f);
+}
+function readSet(s){if(!s.tabs.length&&held.length)s.tabs=held;pend=s;const b=PlaceMap.gerberBoard(s.set,s.tabs,s.name);held=[];return b}
+function setText(b){const n=b.note,none=b.parts.filter(p=>!p.pads.length).length;
+  return[b.parts.length+' parts found in the Gerber files.',n.named?n.rows?'':'Add the BOM or the pick-and-place file to see values.':'Pads were matched by position, so check a few parts first.',none?'No pads were found for '+none+' of them.':'',b.guess?'There was no board edge, so the outline is a guess.':''].filter(Boolean).join(' ')}
+async function useSet(s,rows){
+  $('board').textContent='Reading '+s.name+'…';await new Promise(r=>setTimeout(r,30));
+  try{const b=readSet(s);proj=null;selects();$('q').value='';load(b,rows,true);say(setText(b))}
+  catch(x){console.error(x);$('board').textContent=B?B.name:'No board yet';say(x.need||!(x instanceof TypeError||x instanceof RangeError)?x.message:'These Gerber files could not be read.')}
+}
 /* ---------- Project folder: find the board and its BOM ---------- */
 let proj=null;
 const where=f=>f.path||f.webkitRelativePath||f.name;
@@ -1023,24 +1347,27 @@ function selects(){
   if(proj){fill($('pcbSel'),proj.pcbs,proj.p);fill($('bomSel'),proj.boms.map(b=>b.f),proj.b,true)}
 }
 async function openFolder(files){
-  const skip=/(^|\/)(history|__previews|\.git|node_modules|[^/]*-backups)\/|(^|\/)(~\$|_autosave-)|-save\.kicad_pcb$/i,ok=files.filter(f=>!skip.test(where(f))),newest=(a,b)=>b.lastModified-a.lastModified;
-  const pcbs=ok.filter(f=>/\.(pcbdoc|kicad_pcb|f?brd)$/i.test(f.name));
+  opened=true;$('board').textContent='Looking for a board…';let tables=new Set();const skip=/(^|\/)(history|__previews|\.git|node_modules|[^/]*-backups)\/|(^|\/)(~\$|_autosave-)|-save\.kicad_pcb$/i,newest=(a,b)=>b.lastModified-a.lastModified;
+  let ok=files.filter(f=>!skip.test(where(f)));const native=()=>ok.filter(f=>/\.(pcbdoc|kicad_pcb|f?brd)$/i.test(f.name));let pcbs=native();
+  if(!pcbs.length){const zips=ok.filter(f=>/\.zip$/i.test(f.name)&&f.size<2e8).sort(newest).slice(0,20);for(const z of zips)try{ok=ok.concat(await PlaceMap.zipFiles(z))}catch(x){if(files.length===1){$('board').textContent=B?B.name:'No board yet';return say(x.message)}}ok=ok.filter(f=>!skip.test(where(f)));pcbs=native()}
   for(const f of ok.filter(f=>/\.json$/i.test(f.name)&&f.size<4e7).slice(0,60))try{if(PlaceMap.isBoardJson(await f.text()))pcbs.push(f)}catch{}
   pcbs.sort(newest);
-  if(!pcbs.length){$('board').textContent=B?B.name:'No board yet';return say('No board file was found in this folder.')};
-  const sheets=ok.filter(f=>/\.(xlsx|csv)$/i.test(f.name)&&f.size<5e6&&!/pick|place|centroid|cpl|[-_]pos\b|[-_]pos\.|top-pos|bottom-pos/i.test(f.name)).sort((a,b)=>/bom/i.test(b.name)-/bom/i.test(a.name)||newest(a,b)).slice(0,40),read=[];
+  if(!pcbs.length){const s=await PlaceMap.gerberSets(ok);pcbs=s.sets.sort(newest);tables=new Set(s.tabs.map(t=>t.name));
+    if(!pcbs.length&&s.tabs.length){if(pend){pend.tabs=s.tabs;return useSet(pend,null)}held=s.tabs;$('board').textContent=B?B.name:'No board yet';return say('A pick-and-place file was found, but no copper layers. Now open the Gerber files of the same board.')}}
+  if(!pcbs.length){$('board').textContent=B?B.name:'No board yet';return say('No board or Gerber files were found here.')};
+  const sheets=ok.filter(f=>/\.(xlsx|csv)$/i.test(f.name)&&f.size<5e6&&!/pick|place|centroid|cpl|[-_]pos\b|[-_]pos\.|top-pos|bottom-pos/i.test(f.name)&&!tables.has(f.name)).sort((a,b)=>/bom/i.test(b.name)-/bom/i.test(a.name)||newest(a,b)).slice(0,40),read=[];
   for(const f of sheets){try{read.push({f,rows:await PlaceMap.readBom(await f.arrayBuffer())})}catch{}}
   proj={pcbs,all:read,boms:[],p:0,b:''};await useBoard(0);
 }
 async function useBoard(i){
   const P=proj,f=P.pcbs[i];$('board').textContent='Reading '+f.name+'…';await new Promise(r=>setTimeout(r,30));
-  try{const b=await PlaceMap.readPcb(await f.arrayBuffer(),f.name),have=new Set(b.parts.map(p=>p.r.toLowerCase()));
+  try{let b;if(f.set)b=readSet(f);else{b=await PlaceMap.readPcb(await f.arrayBuffer(),f.name);pend=null;held=[]}const have=new Set(b.parts.map(p=>p.r.toLowerCase()));
     /* A BOM belongs to this board when most of its parts are on it. */
     const fit=x=>{const a=x.rows.flatMap(r=>r.refs);return a.filter(r=>have.has(r.toLowerCase())).length/a.length};
     P.p=i;P.boms=P.all.map(x=>({...x,s:fit(x)})).filter(x=>x.s>.6).sort((a,c)=>Math.round(c.s*20)-Math.round(a.s*20));P.b=P.boms.length?0:'';
     $('q').value='';$('onlyBom').checked=true;load(b,P.boms[0]?.rows,true);selects();
-    say(b.parts.length+' parts found in '+f.name+'. '+(P.boms[0]?'BOM used: '+P.boms[0].f.name+'.':'No matching BOM was found, so all parts are shown.'))
-  }catch(x){console.error(x);selects();$('board').textContent=B?B.name:'No board yet';say(x instanceof RangeError||x instanceof TypeError?f.name+' could not be read. It may be damaged or a format this page does not know.':x.message)}
+    say((f.set?setText(b)+' ':b.parts.length+' parts found in '+f.name+'. ')+(f.set&&!P.boms[0]?'':P.boms[0]?'BOM used: '+P.boms[0].f.name+'.':'No matching BOM was found, so all parts are shown.'))
+  }catch(x){console.error(x);if(x.need&&P.pcbs.length<2)proj=null;selects();$('board').textContent=B?B.name:'No board yet';say(x instanceof RangeError||x instanceof TypeError?f.name+' could not be read. It may be damaged or a format this page does not know.':x.message)}
 }
 $('dirFile').onchange=e=>{const l=[...e.target.files];e.target.value='';if(l.length)openFolder(l)};
 $('pcbSel').onchange=e=>useBoard(+e.target.value);
@@ -1056,7 +1383,7 @@ async function walk(en,out,depth=0){
   if(depth>6||/^(history|__previews|\.git|node_modules)$|-backups$/i.test(en.name))return;
   const rd=en.createReader();for(;;){const l=await new Promise(ok=>rd.readEntries(ok,()=>ok([])));if(!l.length)break;for(const x of l)await walk(x,out,depth+1)}
 }
-$('pcbFile').onchange=$('bomFile').onchange=e=>{const f=e.target.files[0];open(f);e.target.value=''};
+$('pcbFile').onchange=$('bomFile').onchange=e=>{const l=[...e.target.files];e.target.value='';if(l.length)openAll(l)};
 let dr=0;addEventListener('dragenter',e=>{e.preventDefault();dr++;$('drop').hidden=false});addEventListener('dragover',e=>e.preventDefault());
 addEventListener('dragleave',()=>{if(--dr<=0){dr=0;$('drop').hidden=true}});
 addEventListener('drop',async e=>{e.preventDefault();const dropped=[...e.dataTransfer.files];dr=0;$('drop').hidden=true;
@@ -1066,7 +1393,7 @@ addEventListener('drop',async e=>{e.preventDefault();const dropped=[...e.dataTra
     if(!out.length)for(const x of en)await walk(x,out);
     if(!out.length){$('board').textContent=B?B.name:'No board yet';return say('The browser did not allow reading this dropped folder. Use the Open project folder button.')}
     return openFolder(out)}
-  const fs=dropped.sort((a,b)=>/\.(xlsx|csv|tsv|txt)$/i.test(a.name)-/\.(xlsx|csv|tsv|txt)$/i.test(b.name));for(const f of fs)await open(f)});
+  if(dropped.length)openAll(dropped)});
 /* ---------- Share: one page with the board inside, and ticks as a file ---------- */
 const pack=async o=>{const b=await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(b)})};
@@ -1128,9 +1455,10 @@ $('prGo').onclick=async()=>{const b=$('prGo');b.disabled=true;b.textContent='Pre
 addEventListener('afterprint',()=>$('sheet').textContent='');
 $('aboutBtn').onclick=()=>$('about').showModal();
 /* The website has a demo board. The launcher and portable page do not. */
-async function demo(){
+/* On start, own files opened while the demo is still loading win. */
+async function demo(auto){
   const f='pic_programmer.kicad_pcb',a=await fetch('demo/'+f);if(!a.ok)throw Error('The demo board could not be loaded.');
-  const b=await PlaceMap.readPcb(await a.arrayBuffer(),f);proj=null;selects();$('q').value='';load(b,null);say('This is a demo board. Open your own project with the buttons at the top.')
+  const b=await PlaceMap.readPcb(await a.arrayBuffer(),f);if(auto&&opened)return;proj=pend=null;held=[];selects();$('q').value='';load(b,null);say('This is a demo board. Open your own project with the buttons at the top.')
 }
 if($('demoBtn'))$('demoBtn').onclick=()=>{$('about').close();demo().catch(x=>say(x.message))};
 if($('demoBtn')&&location.protocol!=='file:'&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(x=>console.warn(x));
@@ -1143,7 +1471,7 @@ if(document.fonts)document.fonts.ready.then(draw);
     return openFolder(pj.split(/\s+/).map(l=>{const[a,t,c]=l.split('|'),path=new TextDecoder().decode(bin(a)).replace(/\\/g,'/'),f=new File([bin(c)],path.split('/').pop(),{lastModified:+t});f.path=path;return f}))}
   const sh=$('shared').textContent.trim();if(sh){try{return await openShared(sh)}catch(x){console.error(x);$('board').textContent='No board yet';$('start').hidden=false;return say('The board in this page could not be read. The file may be incomplete.')}}
   const l=await last();if(l&&l.board){try{return load(l.board,l.bom)}catch(x){console.error(x)}}
-  try{if(!$('demoBtn')||location.protocol==='file:')throw 0;await demo()}
+  try{if(!$('demoBtn')||location.protocol==='file:')throw 0;await demo(true)}
   catch{$('board').textContent='No board yet';$('start').hidden=false}
 })();
 }
